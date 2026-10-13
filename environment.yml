@@ -9,6 +9,7 @@ dependencies:
   - numpy
   - scipy
   - h5py
-  - mujoco==3.2.6
-  - robosuite==1.5.1
-  - opencv-python-headless==4.11.0.86
+  - pip:
+      - mujoco==3.2.6
+      - robosuite==1.5.1
+      - opencv-python-headless==4.11.0.86
