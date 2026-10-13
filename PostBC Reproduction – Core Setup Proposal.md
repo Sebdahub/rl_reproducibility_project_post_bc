@@ -30,9 +30,9 @@ All values follow the paper's DSRL configuration for Lift (Tables 5–7).
 
 | Component | Choice | Source / status |
 | --- | --- | --- |
-| Environment | Robomimic Lift, state-based observations | Public: robomimic installs via pip. Open: does it run headless on RenkuLab? DPPO expects Python 3.8 and a separate MuJoCo install |
+| Environment | Robomimic Lift, state-based observations | Public: robomimic installs via pip. Open: does it run headless on RenkuLab? DSRL expects Python 3.9 (conda) and a separate MuJoCo install |
 | Data | 5 demos, randomly drawn from the Multi-Human Lift dataset; the same 5 for every method and seed | Public: robomimic's download script provides multi-human Lift (300 demos, state-based). May need converting into DPPO's preprocessed format |
-| Policy | Diffusion policy, MLP with 3 layers × 512, 100 denoising steps in training and 8 at inference, action chunks of 4, 3000 epochs | Public: the DSRL repository (ajwagen/dsrl) uses the diffusion policy implementation from the DPPO codebase (irom-princeton/dppo), which has Robomimic Lift pretraining configs. We use only DPPO's pretraining part, not its RL algorithm |
+| Policy | Diffusion policy, MLP with 3 layers × 512, 100 denoising steps in training and 8 at inference, action chunks of 4, 3000 epochs | Public: the DSRL repository (ajwagen/dsrl) includes its own fork of the DPPO codebase (ajwagen/dppo-dsrl, installed as a submodule), which has Robomimic Lift pretraining configs. We use only DPPO's pretraining part, not its RL algorithm |
 | PostBC ensemble | K = 100 MLPs, same size, trajectory-level bootstrap, 10000 epochs; full covariance matrix (as in the paper's DSRL runs) | We implement it (Algorithm 1) |
 | PostBC training | Add noise α·w with w \~ N(0, cov(s)) to target actions, α = 1 | We implement it (Algorithm 2), as a change to DPPO's pretraining loop |
 | Finetuning | DSRL (SAC variant): RL over the diffusion policy's latent noise, about 4 × 10⁵ environment steps on Lift; actor and critic 3 layers × 2048, 20 gradient steps per update, 4 parallel environments, −1/0 success reward, discount 0.99 | Public: DSRL repository, used unmodified by the paper's authors. Our main integration task: plugging our own pretrained BC and PostBC policies into it |
@@ -104,7 +104,7 @@ Backup options if the entropy idea proves impractical:
 
 The biggest risk is setup: if Robomimic and DSRL do not run on RenkuLab within the first one or two weeks, the whole schedule slips.
 
-Do Robomimic (robosuite + MuJoCo) and DSRL install and run headless on RenkuLab? This needs a custom environment, since the default session runs Python 3.13 and DPPO expects 3.8.
+Do Robomimic (robosuite + MuJoCo) and DSRL install and run headless on RenkuLab? This needs a custom environment, since the default session runs Python 3.13 and DSRL expects 3.9
 
 Which session class do we need? Small has only 1 GB of memory; check medium and large.
 
@@ -120,17 +120,7 @@ Which margin do we fix in advance for Claim 2?
 
 Do we email the authors for code or missing details?
 
-## Division of work and timeline
-
-We propose four roles, one per person, to be assigned. Everyone reviews everyone else's code, and everyone must be able to explain the whole project at the poster session.
-
-| Role | Responsibility |
-| --- | --- |
-| Infrastructure | RenkuLab environment, Robomimic setup, data loading, run scripts, logging of seeds and configs |
-| Pretraining | Diffusion policy training, PostBC ensemble and noise, BC baseline |
-| Finetuning | DSRL integration: plugging our pretrained policies into DSRL, running finetuning, logging learning curves |
-| Evaluation and writing | Evaluation rollouts, statistics and plots, report and poster structure |
-
+## Timeline
 Internal milestones (the course has no intermediate deliverables):
 
 1. 13 October: scope discussed with the TA
