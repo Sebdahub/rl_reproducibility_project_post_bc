@@ -1,0 +1,11 @@
+name: base
+channels:
+  - conda-forge
+  - nodefaults
+
+dependencies:
+  - python=3.9
+  - pip
+  - numpy
+  - scipy
+  - h5py
