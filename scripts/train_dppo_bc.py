@@ -27,6 +27,7 @@ def main():
     parser.add_argument("--denoising-steps", type=int, default=20)
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--output-dir", type=str, default="outputs/dppo_bc/lift")
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -88,7 +89,7 @@ def main():
     ema_update_freq = 10
     batch_count = 0
 
-    output_dir = ROOT / "outputs/dppo_bc/lift"
+    output_dir = ROOT / args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
 
     history = []

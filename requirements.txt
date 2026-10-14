@@ -2,3 +2,4 @@ mujoco==3.2.6
 robosuite==1.5.1
 opencv-python-headless==4.11.0.86
 git+https://github.com/ARISE-Initiative/robomimic.git@v0.5
+gym==0.26.2
