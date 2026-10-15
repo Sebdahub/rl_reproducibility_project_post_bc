@@ -1,0 +1,102 @@
+_wandb:
+    value:
+        cli_version: 0.26.1
+        e:
+            dxek4zlcnk5z74dgfzeiialp40viliw8:
+                args:
+                    - --method
+                    - both
+                    - --seed
+                    - "42"
+                    - --iterations
+                    - "20"
+                    - --rollout-decisions
+                    - "75"
+                    - --eval-every
+                    - "5"
+                    - --eval-episodes
+                    - "20"
+                    - --project
+                    - postbc-robomimic-lift
+                codePath: scripts/run_lift_ppo_wandb.py
+                codePathLocal: scripts/run_lift_ppo_wandb.py
+                cpu_count: 4
+                cpu_count_logical: 8
+                disk:
+                    /:
+                        total: "266206101504"
+                        used: "184281980928"
+                email: martin.d.soldani@gmail.com
+                executable: /home/renku/work/.venv/bin/python
+                git:
+                    commit: 8417ff9f722fc7e3374c12a0b3e9419a16bb07ba
+                    remote: https://github.com/Sebdahub/rl_reproducibility_project_post_bc
+                host: martindavid--987ea2605c9b-0
+                memory:
+                    total: "33647513600"
+                os: Linux-5.15.0-1121-azure-x86_64-with-glibc2.39
+                program: /home/renku/work/rl_reproducibility_project_post_bc/scripts/run_lift_ppo_wandb.py
+                python: CPython 3.9.23
+                root: /home/renku/work/rl_reproducibility_project_post_bc
+                startedAt: "2026-10-15T19:42:02.254340Z"
+                writerId: dxek4zlcnk5z74dgfzeiialp40viliw8
+        m:
+            - "1": train/env_steps
+              "6":
+                - 3
+              "7": []
+            - "1": eval/env_steps
+              "6":
+                - 3
+              "7": []
+            - "2": train/*
+              "5": 1
+              "6":
+                - 1
+              "7": []
+            - "2": eval/*
+              "5": 2
+              "6":
+                - 1
+              "7": []
+        python_version: 3.9.23
+        t:
+            "3":
+                - 2
+                - 7
+                - 13
+                - 16
+            "4": 3.9.23
+            "5": 0.26.1
+            "12": 0.26.1
+            "13": linux-x86_64
+action_chunk:
+    value: 4
+algorithm:
+    value: official-DPPO-PPO
+entity:
+    value: null
+eval_episodes:
+    value: 20
+eval_every:
+    value: 5
+eval_seed:
+    value: 42
+fine_tuned_denoising_steps:
+    value: 10
+group:
+    value: lift-ppo-cpu-pilot
+iterations:
+    value: 20
+method:
+    value: postbc
+project:
+    value: postbc-robomimic-lift
+rollout_decisions:
+    value: 75
+seed:
+    value: 42
+total_denoising_steps:
+    value: 100
+training_env_steps:
+    value: 6000

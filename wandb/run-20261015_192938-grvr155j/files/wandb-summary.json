@@ -1,0 +1,1 @@
+{"eval/checkpoint_iteration":19,"_runtime":740,"_timestamp":1.7920933204915667e+09,"train/env_steps":6000,"train/value_loss":0.0654,"eval/episodes":20,"train/loss":0.0329,"train/pg_loss":0.0002,"eval/success_percent":45,"_wandb":{"runtime":740},"eval/env_steps":6000,"eval/success_rate":0.45,"_step":24,"train/iteration":19}

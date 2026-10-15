@@ -1,0 +1,38 @@
+# Robomimic Lift: BC vs PostBC PPO fine-tuning
+# CPU-adapted configuration for RenkuLab.
+#
+# Official DPPO reference: 50 environments.
+# Our choice: 20 environments due to CPU/RAM constraints.
+#
+# This file records experiment settings.
+# It is not yet a directly executable Hydra configuration.
+
+environment:
+  task: lift
+  n_envs: 20
+  rollout_decisions: 300
+  action_chunk_size: 4
+
+diffusion:
+  denoising_steps: 100
+  ft_denoising_steps: 10
+
+ppo:
+  update_epochs: 10
+  batch_size: 6000
+  critic_warmup_iterations: 2
+
+training:
+  target_environment_steps: 15000000
+  seed: 42
+  device: cpu
+
+methods:
+  bc:
+    checkpoint: outputs/rl_initialization/bc_pretrained.pt
+  postbc:
+    checkpoint: outputs/rl_initialization/postbc_pretrained.pt
+
+evaluation:
+  enabled: true
+  wandb_project: postbc-robomimic-lift
