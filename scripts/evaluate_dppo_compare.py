@@ -18,6 +18,7 @@ from model.diffusion.diffusion_eval import DiffusionEval
 
 parser = argparse.ArgumentParser()
 parser.add_argument("--method", choices=["bc", "postbc"], required=True)
+parser.add_argument("--postbc-checkpoint", default="outputs/postbc/lift_prototype_3000/postbc_checkpoint.pt")
 parser.add_argument("--episodes", type=int, default=10)
 parser.add_argument("--seed", type=int, default=42)
 args = parser.parse_args()
@@ -78,7 +79,7 @@ model = DiffusionEval(
 # The pretrained diffusion architecture is identical.
 if args.method == "postbc":
     checkpoint = torch.load(
-        ROOT / "outputs/postbc/lift_prototype_3000/postbc_checkpoint.pt",
+        ROOT / args.postbc_checkpoint,
         map_location="cpu",
         weights_only=True,
     )
@@ -109,7 +110,15 @@ if args.method == "postbc":
 model.eval()
 
 results = []
-output_path = ROOT / f"outputs/evaluation_{args.method}_{args.episodes}episodes.csv"
+experiment = (
+    "bc" if args.method == "bc"
+    else "postbc_full_100x3000"
+)
+
+output_dir = ROOT / "results/pretraining/lift" / experiment
+output_dir.mkdir(parents=True, exist_ok=True)
+
+output_path = output_dir / f"evaluation_{args.episodes}episodes.csv"
 
 for episode in range(args.episodes):
     seed = args.seed + episode
@@ -136,7 +145,7 @@ for episode in range(args.episodes):
             obs, reward, done, info = env.step(action)
             total_reward += float(reward)
 
-            if reward >= 1:
+            if bool(env.env.is_success()["task"]):
                 success = True
                 if first_success_step is None:
                     first_success_step = step + action_index + 1
@@ -156,6 +165,24 @@ for episode in range(args.episodes):
         f"Reward: {total_reward:.1f}",
         flush=True,
     )
+
+metadata = {
+    "method": args.method,
+    "episodes": args.episodes,
+    "seed_start": args.seed,
+    "seed_end": args.seed + args.episodes - 1,
+    "max_episode_steps": 300,
+    "success_measure": "robomimic_is_success_task_ever",
+    "checkpoint": (
+        "outputs/dppo_bc/lift_100steps/bc_ema_eval.pt"
+        if args.method == "bc"
+        else args.postbc_checkpoint
+    ),
+}
+
+(output_dir / "evaluation_metadata.json").write_text(
+    json.dumps(metadata, indent=2)
+)
 
 with open(output_path, "w", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=results[0].keys())
