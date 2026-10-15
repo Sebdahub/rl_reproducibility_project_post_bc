@@ -1,0 +1,427 @@
+
+$ /home/renku/work/.venv/bin/python script/run.py --config-path ../cfg/robomimic/finetune/lift --config-name ft_ppo_diffusion_mlp device=cpu env.n_envs=1 seed=42 denoising_steps=100 ft_denoising_steps=10 base_policy_path=/home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_initialization/postbc_pretrained.pt robomimic_env_cfg_path=/home/renku/work/rl_reproducibility_project_post_bc/configs/lift/env_meta_v15.json normalization_path=/home/renku/work/rl_reproducibility_project_post_bc/data/dppo/robomimic/lift/normalization.npz logdir=/home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_pilot/postbc_seed42 wandb=null train.n_train_itr=20 train.n_critic_warmup_itr=0 train.n_steps=75 train.batch_size=150 train.update_epochs=2 +train.force_train=true train.val_freq=100000 train.save_model_freq=5 train.actor_lr_scheduler.first_cycle_steps=20 train.actor_lr_scheduler.warmup_steps=0 train.critic_lr_scheduler.first_cycle_steps=20 train.critic_lr_scheduler.warmup_steps=0
+Gym has been unmaintained since 2022 and does not support NumPy 2.0 amongst other critical functionality.
+Please upgrade to Gymnasium, the maintained drop-in replacement of Gym, or contact the authors of your software and request that they upgrade.
+Users of this version of Gym should be able to simply replace 'import gym' with 'import gymnasium as gym' in the vast majority of cases.
+See the migration guide at https://gymnasium.farama.org/introduction/migration_guide/ for additional information.
+[robosuite WARNING] No private macro file found! (macros.py:53)
+[2026-10-15 19:42:05,685][robosuite_logs][WARNING] - No private macro file found!
+[robosuite WARNING] It is recommended to use a private macro file (macros.py:54)
+[2026-10-15 19:42:05,685][robosuite_logs][WARNING] - It is recommended to use a private macro file
+[robosuite WARNING] To setup, run: python /home/renku/work/.venv/lib/python3.9/site-packages/robosuite/scripts/setup_macros.py (macros.py:55)
+[2026-10-15 19:42:05,685][robosuite_logs][WARNING] - To setup, run: python /home/renku/work/.venv/lib/python3.9/site-packages/robosuite/scripts/setup_macros.py
+[robosuite WARNING] Could not import robosuite_models. Some robots may not be available. If you want to use these robots, please install robosuite_models from source (https://github.com/ARISE-Initiative/robosuite_models) or through pip install. (__init__.py:30)
+[2026-10-15 19:42:06,486][robosuite_logs][WARNING] - Could not import robosuite_models. Some robots may not be available. If you want to use these robots, please install robosuite_models from source (https://github.com/ARISE-Initiative/robosuite_models) or through pip install.
+[robosuite WARNING] Could not load the mink-based whole-body IK. Make sure you install related import properly, otherwise you will not be able to use the default IK controller setting for GR1 robot. (__init__.py:40)
+[2026-10-15 19:42:06,486][robosuite_logs][WARNING] - Could not load the mink-based whole-body IK. Make sure you install related import properly, otherwise you will not be able to use the default IK controller setting for GR1 robot.
+Created environment with name Lift
+Action size is 7
+/home/renku/work/.venv/lib/python3.9/site-packages/gym/spaces/box.py:127: UserWarning: [33mWARN: Box bound precision lowered by casting to float32[0m
+  logger.warn(f"Box bound precision lowered by casting to {self.dtype}")
+Created environment with name Lift
+Action size is 7
+[2026-10-15 19:42:08,318][root][INFO] - Loaded SL-trained policy from /home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_initialization/postbc_pretrained.pt
+[2026-10-15 19:42:08,319][root][INFO] - Number of network parameters: 573516
+[2026-10-15 19:42:08,322][root][INFO] - Cloned model for fine-tuning
+[2026-10-15 19:42:08,322][root][INFO] - Turned off gradients of the pretrained network
+[2026-10-15 19:42:08,322][root][INFO] - Number of finetuned parameters: 573516
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:42:14,779][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:14,794][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.983411104651168e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:14,809][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.006902236142196e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:14,824][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.475262878462672e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:14,838][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.3219995606923476e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:14,853][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.1409730329178274e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:14,870][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.5895973016740754e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:14,885][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.769834802369587e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:14,899][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.398425517138094e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:14,915][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.9526550861191936e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:14,923][agent.finetune.train_agent][INFO] - Saved model to /home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_pilot/postbc_seed42/checkpoint/state_0.pt
+[2026-10-15 19:42:14,923][agent.finetune.train_ppo_diffusion_agent][INFO] - 0: step      300 | loss   0.0054 | pg loss   0.0031 | value loss   0.0046 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.8596
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:42:20,860][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:20,872][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.787344558579207e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:20,884][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.645917892456055e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:20,897][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.114805581892142e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:20,909][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.397450796503108e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:20,920][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.161721386073623e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:20,932][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.5938748876797035e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:20,943][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.8724600522546098e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:20,954][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.3481448806705885e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:20,966][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.7721056792652234e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:20,966][agent.finetune.train_ppo_diffusion_agent][INFO] - 1: step      600 | loss   0.0233 | pg loss   0.0005 | value loss   0.0455 | bc loss   0.0000 | reward  37.0000 | eta   1.0000 | t:  6.0429
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:42:26,682][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:26,697][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.5427668813572382e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:26,711][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.654891538142692e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:26,726][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 9.152491657005157e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:26,740][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.1202494533790741e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:26,754][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.2690623407252133e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:26,765][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.5995701687643304e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:26,776][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.9395549315959215e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:26,789][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.839803710230626e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:26,800][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.777655936370138e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:26,801][agent.finetune.train_ppo_diffusion_agent][INFO] - 2: step      900 | loss   0.0636 | pg loss  -0.0021 | value loss   0.1313 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.8346
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:42:32,485][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:32,496][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.4714399867443717e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:32,506][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.601777724630665e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:32,517][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.3856490113539621e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:32,528][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.620054172235541e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:32,539][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.619776048755739e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:32,550][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.6284456907887943e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:32,560][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.436538488836959e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:32,571][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.869579136837274e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:32,582][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.388596476521343e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:32,582][agent.finetune.train_ppo_diffusion_agent][INFO] - 3: step     1200 | loss   0.0047 | pg loss  -0.0024 | value loss   0.0142 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.7812
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:42:38,420][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:38,430][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.8737385946442373e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:38,441][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0712941730162129e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:38,451][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.351336595689645e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:38,462][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.3366539860726334e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:38,473][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.569747837493196e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:38,484][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.0591020074789412e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:38,494][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.4187097804096993e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:38,505][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.9533832528395578e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:38,516][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.798431003408041e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:38,517][agent.finetune.train_ppo_diffusion_agent][INFO] - 4: step     1500 | loss   0.0138 | pg loss   0.0025 | value loss   0.0225 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.9346
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:42:44,092][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:44,103][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.088350114121567e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:44,114][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.5051505165029084e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:44,125][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.193088549684035e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:44,135][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 9.173353646474425e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:44,146][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.2104908819310367e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:44,157][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.4440814993577078e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:44,168][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.4169414498610422e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:44,179][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.9512772269081324e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:44,189][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.605868419574108e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:44,196][agent.finetune.train_agent][INFO] - Saved model to /home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_pilot/postbc_seed42/checkpoint/state_5.pt
+[2026-10-15 19:42:44,196][agent.finetune.train_ppo_diffusion_agent][INFO] - 5: step     1800 | loss   0.0034 | pg loss   0.0014 | value loss   0.0039 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.6799
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:42:50,051][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:50,061][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.086263286102621e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:50,072][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.6639302177500213e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:50,082][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.846189535281155e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:50,094][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.707278200541623e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:50,105][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0239680705126375e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:50,116][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.5951196473906748e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:50,127][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.324151111883111e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:50,138][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.1584432033705525e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:50,149][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.587000562925823e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:50,149][agent.finetune.train_ppo_diffusion_agent][INFO] - 6: step     2100 | loss   0.0076 | pg loss   0.0017 | value loss   0.0118 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.9528
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:42:55,857][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:55,868][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.673632988920872e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:55,879][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.3542174883696134e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:55,890][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.4894546843133867e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:55,901][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.105502507125493e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:42:55,912][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.160703262343304e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:55,923][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.693005616398295e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:55,934][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.259216883743647e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:55,945][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.3222495908848941e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:55,956][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.2500356863019988e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:42:55,957][agent.finetune.train_ppo_diffusion_agent][INFO] - 7: step     2400 | loss   0.0083 | pg loss  -0.0026 | value loss   0.0218 | bc loss   0.0000 | reward   9.0000 | eta   1.0000 | t:  5.8073
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:01,691][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:01,703][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.1154015737702139e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:01,716][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.982616479130229e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:01,728][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.829963017982664e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:01,739][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.7363184825808275e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:01,751][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.229414561355952e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:01,762][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0352929166401736e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:01,773][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.88340745808091e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:01,784][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.710851938696578e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:01,795][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.847167732194066e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:01,795][agent.finetune.train_ppo_diffusion_agent][INFO] - 8: step     2700 | loss   0.0067 | pg loss  -0.0015 | value loss   0.0164 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.8385
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:07,452][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:07,463][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.888938972020696e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:07,474][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.1962325718050124e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:07,484][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.954966814490035e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:07,495][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.6475729504891206e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:07,507][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.6614152274269145e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:07,518][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.877614057681058e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:07,529][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.1353048295131885e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:07,540][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.076660949678626e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:07,551][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.241003575269133e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:07,551][agent.finetune.train_ppo_diffusion_agent][INFO] - 9: step     3000 | loss   0.0012 | pg loss  -0.0012 | value loss   0.0050 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.7564
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:13,222][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:13,232][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.377068413916277e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:13,243][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.6429027027697884e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:13,254][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.14235694531817e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:13,264][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.633267508324934e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:13,275][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.365544661297463e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:13,286][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.468328708957415e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:13,297][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.856687261664774e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:13,308][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 9.888410204439424e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:13,319][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 9.718140063341707e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:13,326][agent.finetune.train_agent][INFO] - Saved model to /home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_pilot/postbc_seed42/checkpoint/state_10.pt
+[2026-10-15 19:43:13,326][agent.finetune.train_ppo_diffusion_agent][INFO] - 10: step     3300 | loss   0.0016 | pg loss   0.0009 | value loss   0.0015 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.7745
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:19,059][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:19,071][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.1424223202993744e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:19,081][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.721150622164714e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:19,092][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.2207382143242285e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:19,103][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.364749762928113e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:19,115][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.473228167014895e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:19,126][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.6281206626445055e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:19,137][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.8327236830373295e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:19,148][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.418716758256778e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:19,159][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.6475121810799465e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:19,159][agent.finetune.train_ppo_diffusion_agent][INFO] - 11: step     3600 | loss   0.0053 | pg loss   0.0038 | value loss   0.0029 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.8334
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:24,842][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:24,857][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.6522407122465665e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:24,871][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.019837539701257e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:24,884][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.2205441635160241e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:24,895][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.812418304325547e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:24,907][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.565734601172153e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:24,918][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.660704583628103e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:24,930][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.9447008526185527e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:24,942][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.5664099919376895e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:24,954][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.8825134247890674e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:24,955][agent.finetune.train_ppo_diffusion_agent][INFO] - 12: step     3900 | loss   0.0958 | pg loss  -0.0011 | value loss   0.1937 | bc loss   0.0000 | reward  26.0000 | eta   1.0000 | t:  5.7952
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:30,700][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:30,711][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.818771112193645e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:30,723][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.067089099000441e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:30,734][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.265575161203742e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:30,745][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0590752026473638e-05, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:30,756][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.447002068744041e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:30,767][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.1142563127796166e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:30,779][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.2826592612545937e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:30,790][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.482421379885636e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:30,801][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.39049799751956e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:30,801][agent.finetune.train_ppo_diffusion_agent][INFO] - 13: step     4200 | loss   0.0106 | pg loss   0.0017 | value loss   0.0178 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.8469
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:36,474][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:36,485][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.965167583279253e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:36,496][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.8324127470114036e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:36,507][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.284977876523044e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:36,519][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.920099167473381e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:36,530][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.956193596532103e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:36,541][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.5608819568296894e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:36,552][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 9.920597221935168e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:36,563][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0791221939143725e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:36,573][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0336041668779217e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:36,574][agent.finetune.train_ppo_diffusion_agent][INFO] - 14: step     4500 | loss   0.0113 | pg loss   0.0011 | value loss   0.0203 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.7722
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:42,218][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:42,230][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.9339064983323624e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:42,241][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.2566646319100983e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:42,252][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.7316809791955166e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:42,263][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.486474270175677e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:42,274][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.865559847326949e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:42,286][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.409651971101994e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:42,297][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.572571576019982e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:42,309][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.500416697643232e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:42,321][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.1158585948578548e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:42,328][agent.finetune.train_agent][INFO] - Saved model to /home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_pilot/postbc_seed42/checkpoint/state_15.pt
+[2026-10-15 19:43:42,328][agent.finetune.train_ppo_diffusion_agent][INFO] - 15: step     4800 | loss   0.0011 | pg loss  -0.0010 | value loss   0.0042 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.7545
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:48,123][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:48,133][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.055203354866535e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:48,144][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.6470750097141718e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:48,154][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.357496891316259e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:48,165][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.490613719099201e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:48,177][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.265474101179279e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:48,188][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.673700565646868e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:48,200][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.211035386309959e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:48,210][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.326602826651651e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:48,222][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.231997526308987e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:48,222][agent.finetune.train_ppo_diffusion_agent][INFO] - 16: step     5100 | loss   0.0007 | pg loss  -0.0016 | value loss   0.0048 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.8942
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:53,946][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:53,959][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 5.801518909720471e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:53,970][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.712640141704469e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:53,981][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.462235099505051e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:53,992][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.619460575369885e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:54,004][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0810693311213981e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:54,015][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.356720895273611e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:54,026][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.7769734768080525e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:54,036][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.777132274582982e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:54,047][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.337495425308589e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:54,048][agent.finetune.train_ppo_diffusion_agent][INFO] - 17: step     5400 | loss   0.0050 | pg loss  -0.0008 | value loss   0.0116 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.8256
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:43:59,711][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:59,723][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 3.5206477377869305e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:59,734][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.2473265087464824e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:59,745][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.4779637897154316e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:59,757][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.1586158658901695e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:43:59,768][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 6.733338068443118e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:59,779][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.125934189389227e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:59,790][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.767048711888492e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:59,800][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 9.758869964571204e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:59,811][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.3402104741544463e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:43:59,811][agent.finetune.train_ppo_diffusion_agent][INFO] - 18: step     5700 | loss   0.0941 | pg loss  -0.0050 | value loss   0.1982 | bc loss   0.0000 | reward  25.0000 | eta   1.0000 | t:  5.7635
+Processed step 0 of 75
+Processed step 10 of 75
+Processed step 20 of 75
+Processed step 30 of 75
+Processed step 40 of 75
+Processed step 50 of 75
+Processed step 60 of 75
+Processed step 70 of 75
+[2026-10-15 19:44:05,499][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 0.0, update_epoch: 0, num_batch: 5
+[2026-10-15 19:44:05,511][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 9.791056072572246e-07, update_epoch: 0, num_batch: 5
+[2026-10-15 19:44:05,523][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.6274054814857664e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:44:05,536][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 2.736647957135574e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:44:05,548][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 4.252195139997639e-06, update_epoch: 0, num_batch: 5
+[2026-10-15 19:44:05,560][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 7.61906312618521e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:44:05,572][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 8.852680366544519e-06, update_epoch: 1, num_batch: 5
+[2026-10-15 19:44:05,584][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0443528481118847e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:44:05,596][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.0109941285918467e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:44:05,607][agent.finetune.train_ppo_diffusion_agent][INFO] - approx_kl: 1.3579328879131936e-05, update_epoch: 1, num_batch: 5
+[2026-10-15 19:44:05,614][agent.finetune.train_agent][INFO] - Saved model to /home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_pilot/postbc_seed42/checkpoint/state_19.pt
+[2026-10-15 19:44:05,614][agent.finetune.train_ppo_diffusion_agent][INFO] - 19: step     6000 | loss   0.0033 | pg loss   0.0000 | value loss   0.0064 | bc loss   0.0000 | reward   0.0000 | eta   1.0000 | t:  5.8029
+
+Evaluating postbc at 300 training env steps
+postbc: 300 steps, 45.0% success (20 episodes)
+
+Evaluating postbc at 1800 training env steps
+postbc: 1800 steps, 50.0% success (20 episodes)
+
+Evaluating postbc at 3300 training env steps
+postbc: 3300 steps, 30.0% success (20 episodes)
+
+Evaluating postbc at 4800 training env steps
+postbc: 4800 steps, 30.0% success (20 episodes)
+
+Evaluating postbc at 6000 training env steps
+postbc: 6000 steps, 45.0% success (20 episodes)

@@ -18,3 +18,9 @@ outputs/
 
 # Local environment files
 .env
+
+# External research repositories
+external/dppo/
+
+# Trained models and evaluation outputs
+outputs/

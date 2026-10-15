@@ -1,0 +1,13 @@
+{
+  "source_dataset": "data/lift/mh/low_dim_v15.hdf5",
+  "num_demos": 5,
+  "seed": 42,
+  "selected_demos": [
+    "demo_26",
+    "demo_129",
+    "demo_131",
+    "demo_195",
+    "demo_229"
+  ],
+  "total_transitions": 414
+}

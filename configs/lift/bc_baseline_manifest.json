@@ -1,0 +1,12 @@
+{
+  "method": "BC",
+  "experiment": "Robomimic Lift / DPPO",
+  "checkpoint": "outputs/dppo_bc/lift_100steps/bc_checkpoint.pt",
+  "sha256": "995dd6a55e03a6e65344fc438c1d4ed8def412c54f3f0dbde34c1ef74ddf1e63",
+  "demonstrations": 5,
+  "training_epochs": 3000,
+  "training_denoising_steps": 100,
+  "preliminary_successes": 6,
+  "preliminary_evaluation_episodes": 10,
+  "status": "reproduction baseline; not author checkpoint"
+}
