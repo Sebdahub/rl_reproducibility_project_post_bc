@@ -327,6 +327,93 @@ W&B runs:
 
 **Important:** The pilot is a functionality test, not a reproduction of the paper's main learning curves. It covers only 6,000 environment steps, uses one training seed, and evaluates only 20 episodes per checkpoint.
 
+## BC → PPO fine-tuning: 2.4M-step experiment
+
+We completed a longer DPPO reinforcement learning fine-tuning experiment initialized from the standard BC-pretrained diffusion policy.
+
+### Training configuration
+
+| Parameter | Value |
+|---|---:|
+| Task | Robomimic Lift |
+| Initialization | Standard BC |
+| Training seed | 42 |
+| Parallel environments | 20 |
+| Rollout decisions per environment | 300 |
+| Action steps per decision | 4 |
+| PPO iterations | 100 |
+| Total environment steps | 2,400,000 |
+| PPO update epochs | 10 |
+| PPO minibatch size | 6,000 |
+| Critic warmup iterations | 2 |
+| Diffusion denoising steps | 100 |
+| Fine-tuned denoising steps | 10 |
+| Hardware | CPU-only RenkuLab |
+
+The experiment used the official DPPO PPO training implementation, with CPU-adapted environment parallelism and a learning-rate schedule spanning 100 iterations.
+
+### Evaluation results
+
+We evaluated saved checkpoints on 100 Robomimic Lift episodes using evaluation seeds 42–141.
+
+| Environment steps | PPO checkpoint | Success rate | Mean reward |
+|---|---|---:|---:|
+| 24,000 | `state_0.pt` | 52% | 64.27 |
+| 624,000 | `state_25.pt` | 58% | 71.84 |
+| 1,224,000 | `state_50.pt` | 71% | 100.50 |
+| 1,824,000 | `state_75.pt` | 88% | 151.18 |
+| 2,400,000 | `state_99.pt` | 99% | 193.39 |
+
+The final policy successfully completed 99 out of 100 evaluation episodes.
+
+**Important:** The initial 200-episode pretrained BC evaluation achieved 46% success. The results above use 100 evaluation episodes, so a strictly matched baseline comparison requires evaluating the pretrained policy on the same 100 seeds.
+
+### Files
+
+Training checkpoints:
+
+```text
+outputs/rl_overnight/bc_20envs/checkpoint/
+```
+
+Evaluation results:
+
+```text
+results/finetuning_overnight/lift/bc/
+```
+
+W&B logging script:
+
+```text
+scripts/log_finetuning_curve_wandb.py
+```
+
+The W&B learning curve uses environment steps on the X-axis and evaluation success percentage on the Y-axis.
+
+### Interpretation
+
+Standard BC followed by DPPO fine-tuning reached 99% success within 2.4 million environment steps in this experiment.
+
+This establishes a baseline for comparing the sample efficiency of PostBC initialization.
+
+It does not yet establish whether PostBC is better or worse, and the result represents one training seed rather than a multi-seed reproduction of the paper.
+
+## Next experiment: PostBC → PPO fine-tuning
+
+We will repeat the same 2.4-million-step PPO experiment starting from the PostBC-pretrained diffusion checkpoint.
+
+The following settings will remain identical:
+
+- Training seed and PPO hyperparameters
+- Number of parallel environments
+- Training duration and checkpoint intervals
+- Evaluation episode count and seeds
+- Success-rate calculation
+
+The primary comparison will be success rate as a function of environment steps. We will also compare the number of steps required to reach specific success thresholds and the area under the learning curve.
+
+The 2.4-million-step budget is a shortened, CPU-adapted comparison. It is not presented as an exact reproduction of the paper's full experimental protocol.
+
 ## 9. Full-scale experiment plan
 
 The next experiment will compare BC and PostBC fine-tuning using the same PPO configuration, evaluation procedure, environment-step budget and random seeds.
@@ -355,3 +442,84 @@ Several differences from the original experimental setup must be considered when
 - Short PPO pilot results are not statistically sufficient to establish comparative performance.
 
 All reported measurements should distinguish **completed experiments**, **pilot results**, **benchmarks**, and **planned experiments**.
+---
+
+## BC vs. PostBC: DPPO Reinforcement Learning Fine-Tuning
+
+### Experiment overview
+
+We fine-tuned two diffusion policies on the Robomimic Lift task using the official DPPO PPO implementation:
+
+1. **BC → PPO:** Standard behavioral cloning pretrained policy.
+2. **PostBC → PPO:** Posterior behavioral cloning pretrained policy.
+
+Both experiments used the same PPO configuration, training seed, environment interaction budget, checkpoint intervals, and evaluation seeds. The only intended difference was the pretrained policy initialization.
+
+This is a CPU-adapted, single-seed reproduction experiment, not an exact replication of the paper's full experimental protocol.
+
+### Fine-tuning configuration
+
+| Parameter | Value |
+|---|---|
+| Environment | Robomimic Lift |
+| Training seed | 42 |
+| Parallel environments | 20 |
+| PPO iterations | 100 |
+| Rollout decisions per environment per iteration | 300 |
+| Environment steps per decision | 4 |
+| Total environment steps | 2,400,000 |
+| PPO update epochs | 10 |
+| PPO minibatch size | 6,000 |
+| Critic warmup iterations | 2 |
+| Diffusion denoising steps | 100 |
+| Fine-tuned denoising steps | 10 |
+| Actor learning rate | 1e-4 |
+| Critic learning rate | 1e-3 |
+| Learning-rate scheduler cycle | 100 iterations |
+| Scheduler warmup | 10 iterations |
+| Hardware | CPU-only RenkuLab |
+
+Checkpoints were saved at PPO iterations 0, 25, 50, 75, and 99.
+
+### Evaluation results
+
+Each checkpoint was evaluated over 100 episodes with seeds 42–141.
+
+| Environment steps | BC success | PostBC success | BC mean reward | PostBC mean reward |
+|---:|---:|---:|---:|---:|
+| 24,000 | 52% | 39% | 64.27 | 11.09 |
+| 624,000 | 58% | 45% | 71.84 | 15.68 |
+| 1,224,000 | 71% | 44% | 100.50 | 26.59 |
+| 1,824,000 | 88% | 57% | 151.18 | 54.81 |
+| 2,400,000 | **99%** | **69%** | **193.39** | **109.36** |
+
+Standard BC achieved higher success rates at all five measured checkpoints.
+
+At 2.4 million environment steps, BC reached 99% success, while PostBC reached 69%.
+
+### Weights & Biases
+
+The fine-tuning learning curves are logged to the following project:
+
+[W&B: PostBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift)
+
+PostBC fine-tuning run:
+
+[PostBC → PPO](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift/runs/jaf4wukn)
+
+The W&B curves log:
+
+- `eval/env_steps`: cumulative environment transitions
+- `eval/success_percent`: evaluation success rate
+- `eval/mean_reward`: mean evaluation reward
+
+To upload the results again:
+
+```bash
+python scripts/log_finetuning_curve_wandb.py \
+  --method bc \
+  --results-dir results/finetuning_overnight/lift/bc
+
+python scripts/log_finetuning_curve_wandb.py \
+  --method postbc \
+  --results-dir results/finetuning_overnight/lift/postbc
