@@ -1,9 +1,9 @@
 {
   "method": "postbc",
-  "episodes": 20,
+  "episodes": 100,
   "seed_start": 42,
-  "seed_end": 61,
+  "seed_end": 141,
   "max_episode_steps": 300,
   "success_measure": "robomimic_is_success_task_ever",
-  "checkpoint": "/home/renku/work/rl_reproducibility_project_post_bc/outputs/rl_pilot/postbc_seed42/checkpoint/state_19.pt"
+  "checkpoint": "outputs/rl_overnight/postbc_20envs/checkpoint/state_99.pt"
 }
