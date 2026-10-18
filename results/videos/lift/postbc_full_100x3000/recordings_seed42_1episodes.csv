@@ -1,0 +1,2 @@
+video,episode,seed,success,total_reward,first_success_step
+results/videos/lift/postbc_full_100x3000/seed_42.mp4,1,42,1,59.0,65

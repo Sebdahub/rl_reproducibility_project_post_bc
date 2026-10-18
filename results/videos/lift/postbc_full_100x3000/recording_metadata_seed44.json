@@ -1,0 +1,9 @@
+{
+  "method": "postbc",
+  "episodes": 1,
+  "seed_start": 44,
+  "seed_end": 44,
+  "max_episode_steps": 300,
+  "success_measure": "robomimic_is_success_task_ever",
+  "checkpoint": "outputs/postbc/lift_full_100x3000/postbc_checkpoint.pt"
+}
