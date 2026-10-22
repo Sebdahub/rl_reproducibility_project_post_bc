@@ -1,4 +1,4 @@
-"""CPU-compatible diffusion behavioral cloning training."""
+"""CPU-compatible diffusion behavioral cloning training (taken the official DPPO github )."""
 
 import argparse
 import json

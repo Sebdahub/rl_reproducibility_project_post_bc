@@ -1,9 +1,0 @@
-{
-  "method": "bc",
-  "episodes": 1,
-  "seed_start": 44,
-  "seed_end": 44,
-  "max_episode_steps": 300,
-  "success_measure": "robomimic_is_success_task_ever",
-  "checkpoint": "outputs/dppo_bc/lift_100steps/bc_ema_eval.pt"
-}

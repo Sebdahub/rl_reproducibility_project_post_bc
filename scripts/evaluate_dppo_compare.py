@@ -19,6 +19,12 @@ from model.diffusion.diffusion_eval import DiffusionEval
 parser = argparse.ArgumentParser()
 parser.add_argument("--method", choices=["bc", "postbc"], required=True)
 parser.add_argument("--postbc-checkpoint", default="outputs/postbc/lift_prototype_3000/postbc_checkpoint.pt")
+parser.add_argument("--bc-checkpoint", default=None)
+parser.add_argument(
+    "--normalization-path",
+    default="data/dppo/robomimic/lift/normalization.npz",
+)
+parser.add_argument("--experiment", default=None)
 parser.add_argument("--episodes", type=int, default=10)
 parser.add_argument("--seed", type=int, default=42)
 args = parser.parse_args()
@@ -49,7 +55,7 @@ raw_env = EnvUtils.create_env_from_metadata(
 env = RobomimicLowdimWrapper(
     raw_env,
     normalization_path=str(
-        ROOT / "data/dppo/robomimic/lift/normalization.npz"
+        ROOT / args.normalization_path
     ),
     low_dim_keys=keys,
 )
@@ -77,9 +83,14 @@ model = DiffusionEval(
 )
 # For PostBC, export EMA weights in the same format as the BC evaluator.
 # The pretrained diffusion architecture is identical.
-if args.method == "postbc":
+if args.method == "postbc" or args.bc_checkpoint is not None:
+    selected_checkpoint = (
+        args.postbc_checkpoint
+        if args.method == "postbc"
+        else args.bc_checkpoint
+    )
     checkpoint = torch.load(
-        ROOT / args.postbc_checkpoint,
+        ROOT / selected_checkpoint,
         map_location="cpu",
         weights_only=True,
     )
@@ -110,7 +121,7 @@ if args.method == "postbc":
 model.eval()
 
 results = []
-experiment = (
+experiment = args.experiment or (
     "bc" if args.method == "bc"
     else "postbc_full_100x3000"
 )
@@ -119,6 +130,12 @@ output_dir = ROOT / "results/pretraining/lift" / experiment
 output_dir.mkdir(parents=True, exist_ok=True)
 
 output_path = output_dir / f"evaluation_{args.episodes}episodes.csv"
+metadata_path = output_dir / "evaluation_metadata.json"
+
+if output_path.exists() or metadata_path.exists():
+    raise FileExistsError(
+        f"Evaluation output already exists in {output_dir}"
+    )
 
 for episode in range(args.episodes):
     seed = args.seed + episode
@@ -168,13 +185,15 @@ for episode in range(args.episodes):
 
 metadata = {
     "method": args.method,
+    "normalization_path": args.normalization_path,
     "episodes": args.episodes,
     "seed_start": args.seed,
     "seed_end": args.seed + args.episodes - 1,
     "max_episode_steps": 300,
     "success_measure": "robomimic_is_success_task_ever",
     "checkpoint": (
-        "outputs/dppo_bc/lift_100steps/bc_ema_eval.pt"
+        args.bc_checkpoint
+        or "outputs/dppo_bc/lift_100steps/bc_ema_eval.pt"
         if args.method == "bc"
         else args.postbc_checkpoint
     ),

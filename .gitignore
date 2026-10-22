@@ -27,3 +27,18 @@ outputs/
 
 # Local Weights & Biases run files
 /wandb/
+
+# Local RenkuLab system dependencies
+.local-apt/
+.local-mesa/
+
+# Generated experiment artifacts
+results/pretraining/lift/logs/
+results/videos/
+results/finetuning_smoke/
+*.log
+
+# Local caches and temporary files
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/

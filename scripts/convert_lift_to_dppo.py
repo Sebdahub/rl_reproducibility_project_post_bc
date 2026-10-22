@@ -1,12 +1,47 @@
+import argparse
 import json
 from pathlib import Path
 
 import h5py
 import numpy as np
 
-SOURCE = Path("data/lift/mh/lift_5_demos.hdf5")
-OUTPUT = Path("data/dppo/robomimic/lift/train.npz")
-STATS = Path("data/dppo/robomimic/lift/normalization.npz")
+parser = argparse.ArgumentParser()
+parser.add_argument(
+    "--source",
+    type=Path,
+    default=Path("data/lift/mh/lift_5_demos.hdf5"),
+)
+parser.add_argument(
+    "--output",
+    type=Path,
+    default=Path("data/dppo/robomimic/lift/train.npz"),
+)
+parser.add_argument(
+    "--stats",
+    type=Path,
+    default=Path("data/dppo/robomimic/lift/normalization.npz"),
+)
+parser.add_argument(
+    "--reference-stats",
+    type=Path,
+    default=None,
+    help="Use existing normalization statistics instead of recomputing them.",
+)
+parser.add_argument(
+    "--num-demos",
+    type=int,
+    default=5,
+)
+args = parser.parse_args()
+
+SOURCE = args.source
+OUTPUT = args.output
+STATS = args.stats
+
+for destination in (OUTPUT, STATS):
+    if destination.exists():
+        parser.error(f"Refusing to overwrite existing file: {destination}")
+
 
 OBS_KEYS = [
     "robot0_eef_pos",
@@ -26,7 +61,9 @@ with h5py.File(SOURCE, "r") as f:
         key=lambda x: int(x.split("_")[-1]),
     )
 
-    assert len(demos) == 5, f"Expected 5 demos, found {len(demos)}"
+    assert len(demos) == args.num_demos, (
+        f"Expected {args.num_demos} demos, found {len(demos)}"
+    )
 
     for demo in demos:
         group = f["data"][demo]
@@ -51,10 +88,17 @@ raw_states = np.concatenate(states, axis=0)
 raw_actions = np.concatenate(actions, axis=0)
 rewards = np.concatenate(rewards, axis=0)
 
-obs_min = raw_states.min(axis=0)
-obs_max = raw_states.max(axis=0)
-action_min = raw_actions.min(axis=0)
-action_max = raw_actions.max(axis=0)
+if args.reference_stats is not None:
+    with np.load(args.reference_stats) as reference:
+        obs_min = reference["obs_min"].copy()
+        obs_max = reference["obs_max"].copy()
+        action_min = reference["action_min"].copy()
+        action_max = reference["action_max"].copy()
+else:
+    obs_min = raw_states.min(axis=0)
+    obs_max = raw_states.max(axis=0)
+    action_min = raw_actions.min(axis=0)
+    action_max = raw_actions.max(axis=0)
 
 # Match DPPO's min-max normalization.
 states = (

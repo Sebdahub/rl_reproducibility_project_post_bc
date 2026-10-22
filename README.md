@@ -523,3 +523,82 @@ python scripts/log_finetuning_curve_wandb.py \
 python scripts/log_finetuning_curve_wandb.py \
   --method postbc \
   --results-dir results/finetuning_overnight/lift/postbc
+
+---
+
+## Research Update — 22 October 2026
+
+### Current experimental status
+
+We have implemented and evaluated diffusion BC and POSTBC pretraining
+on Robomimic Lift, followed by PPO finetuning using DPPO.
+
+**Completed PPO finetuning comparison (2.4 million environment steps):**
+
+| Method | Initial success | Final success |
+|---|---:|---:|
+| BC | 46.0% | 99% |
+| POSTBC | 39.5% | 69% |
+
+The final PPO evaluation used 100 episodes per method. The initial
+pretraining evaluations used 200 episodes, so these are not identical
+evaluation protocols.
+
+### Additional BC pretraining investigations
+
+| Dataset | Optimizer updates | Success rate |
+|---|---:|---:|
+| 5 demonstrations, seed 42 | 21,000 | 46.0% |
+| 5 demonstrations, seed 123 | 21,000 | 12.5% |
+| 5 demonstrations, seed 123, original normalization | 21,000 | 28.0% |
+| 20 demonstrations, nested seed 42 | ~87,000 | 85.5% |
+| 20 demonstrations, nested seed 42 | 21,000 | 88.5% |
+
+All listed BC evaluations used 200 episodes.
+
+These experiments suggest that demonstration selection, dataset size,
+and normalization can substantially affect pretrained performance.
+
+The matched-update comparison indicates that the improvement from
+five to twenty demonstrations cannot be explained solely by the
+larger number of optimizer updates in the original 20-demo run.
+
+See `results/postbc_lift_pretraining.md` for additional details.
+
+### Current limitations
+
+- Our results differ substantially from the published POSTBC results.
+- The experiments do not yet establish whether BC training has converged.
+- The POSTBC ensemble architecture is an implementation approximation.
+- Existing PPO comparisons use one training seed.
+- Environment-step counting, evaluation conventions, and implementation
+  differences require further verification.
+
+### Next research priorities
+
+**1. BC convergence diagnostics**
+
+Extend pretraining logs to include training and validation loss,
+global and per-layer gradient norms, gradient distributions,
+learning rates, and periodic checkpoint evaluations.
+
+Use these diagnostics to investigate convergence, optimization
+stability, and possible overfitting.
+
+**2. DSRL reproduction**
+
+Investigate the public DSRL implementation and reproduce its
+Robomimic Lift training and evaluation protocol where feasible.
+
+Compare BC and POSTBC initialization, with particular attention
+to success rates, learning curves, and environment steps needed
+to reach 75% success.
+
+The DSRL implementation has not yet been completed.
+
+**3. Reproducibility and collaboration**
+
+Prepare a clean team branch containing essential source code,
+configurations, documentation, and installation instructions.
+
+Preserve exploratory experiments and historical outputs separately.
