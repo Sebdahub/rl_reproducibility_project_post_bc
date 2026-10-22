@@ -206,3 +206,102 @@ evaluation CSVs, metadata, and this report.
 
 Large model checkpoints, bootstrap datasets, and generated
 training artifacts should remain outside normal Git commits.
+
+---
+
+## Update — 22 October 2026: Dataset Size and Training Budget
+
+### Motivation
+
+Our initial reproduction of diffusion BC and POSTBC on Robomimic
+Lift showed substantial differences from the performance reported
+in the POSTBC paper.
+
+We therefore investigated whether demonstration selection,
+normalization, dataset size, and training duration could explain
+some of these discrepancies.
+
+### BC Pretraining Results
+
+| Dataset | Optimizer updates | Evaluation episodes | Success rate |
+|---|---:|---:|---:|
+| 5 demonstrations, seed 42 | 21,000 | 200 | 46.0% |
+| 5 demonstrations, seed 123 | 21,000 | 200 | 12.5% |
+| 5 demonstrations, seed 123, original normalization | 21,000 | 200 | 28.0% |
+| 20 demonstrations, nested seed 42 | ~87,000 | 200 | 85.5% |
+| 20 demonstrations, nested seed 42, matched updates | 21,000 | 200 | 88.5% (177/200) |
+
+The nested 20-demonstration dataset contains the original five
+demonstrations plus fifteen additional demonstrations.
+
+### Findings
+
+1. Demonstration selection substantially affects pretrained BC
+   performance in our experiments.
+
+2. Reusing the original normalization statistics improved the
+   observed success rate for the alternative five-demo dataset.
+
+3. Increasing the dataset from five to twenty demonstrations
+   substantially improved success at a matched budget of
+   21,000 optimizer updates (46.0% to 88.5%).
+
+4. Increasing the 20-demo training budget from approximately
+   21,000 to 87,000 optimizer updates did not improve the
+   observed evaluation success rate (88.5% versus 85.5%).
+
+These observations do not establish that BC has converged.
+Evaluation variability and remaining implementation or
+configuration differences must be considered.
+
+### Supervisor Feedback and Next Steps
+
+#### 1. Improve BC training diagnostics
+
+Add systematic monitoring of:
+
+- Training loss versus optimizer updates.
+- Held-out validation loss, using a trajectory-level split.
+- Global gradient L2 norm.
+- Per-layer gradient norms and distributions.
+- Learning rate and optimizer updates.
+- Evaluation success rate at selected checkpoints.
+
+Investigate whether gradients vanish, explode, or stabilize,
+and whether training and validation performance plateau.
+
+Gradient behavior alone is not sufficient to establish
+convergence or policy quality.
+
+#### 2. Reproduce DSRL finetuning
+
+Investigate and implement DSRL using its public implementation
+where feasible.
+
+Goals:
+
+- Reproduce a published DSRL baseline on Robomimic Lift.
+- Compare pretrained BC and POSTBC initialization.
+- Investigate discrepancies in success rates and environment
+  steps required to achieve target performance.
+- Verify environment versions, dataset configuration,
+  action execution, normalization, evaluation protocol,
+  and environment-step counting conventions.
+- Measure computational feasibility on CPU-only RenkuLab.
+
+The intended sample-efficiency metric is environment steps
+to reach 75% success, alongside learning curves and final
+success rates.
+
+DSRL implementation and reproduction are planned, not completed.
+
+### Open Questions
+
+- Has diffusion BC converged after 21,000 optimizer updates?
+- Why is our five-demo success rate below the paper's result?
+- How much variation is explained by demonstration selection?
+- Do the published results use matching environment and
+  action-step counting conventions?
+- Can DSRL reproduce the published Lift performance more closely?
+- Are remaining discrepancies caused by pretraining,
+  finetuning, evaluation, or their interaction?

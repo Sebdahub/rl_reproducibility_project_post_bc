@@ -1,4 +1,4 @@
-"""CPU-compatible diffusion behavioral cloning training."""
+"""CPU-compatible diffusion behavioral cloning training (taken the official DPPO github )."""
 
 import argparse
 import json
@@ -22,6 +22,7 @@ from util.scheduler import CosineAnnealingWarmupRestarts
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--dataset-path", type=str, default="data/dppo/robomimic/lift/train.npz")
     parser.add_argument("--epochs", type=int, default=5)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--denoising-steps", type=int, default=20)
@@ -35,7 +36,7 @@ def main():
     torch.set_num_threads(args.threads)
 
     dataset = StitchedSequenceDataset(
-        dataset_path=str(ROOT / "data/dppo/robomimic/lift/train.npz"),
+        dataset_path=str(ROOT / args.dataset_path),
         horizon_steps=4,
         cond_steps=1,
         device="cpu",

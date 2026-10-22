@@ -1,9 +1,9 @@
 {
   "method": "postbc",
-  "episodes": 100,
+  "episodes": 200,
   "seed_start": 42,
-  "seed_end": 141,
+  "seed_end": 241,
   "max_episode_steps": 300,
   "success_measure": "robomimic_is_success_task_ever",
-  "checkpoint": "outputs/rl_overnight/postbc_20envs/checkpoint/state_99.pt"
+  "checkpoint": "outputs/postbc/lift_full_seed123_100x3000/postbc_checkpoint.pt"
 }

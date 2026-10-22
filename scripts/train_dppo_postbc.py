@@ -1,4 +1,4 @@
-"""CPU-compatible diffusion behavioral cloning training."""
+"""CPU-compatible diffusion POST behavioral cloning training."""
 
 import argparse
 import json
