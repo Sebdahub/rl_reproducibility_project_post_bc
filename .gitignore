@@ -42,3 +42,12 @@ results/finetuning_smoke/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# Local experiments and backup files
+/overnight_seed43/
+/overnight_seed*/
+scripts/*.bak
+scripts/*.preflight_backup
+*.interrupted.*
+.DS_Store
+.ipynb_checkpoints/

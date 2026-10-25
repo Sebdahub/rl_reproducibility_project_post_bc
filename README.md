@@ -1,167 +1,101 @@
-# POSTBC Reproduction — Robomimic Lift
 
-University of Zurich (UZH), Reinforcement Learning research project, HS 2026.
+# Deterministic POSTBC — Robomimic Manipulation
 
-We investigate whether **Posterior Behavioral Cloning (POSTBC)** produces a better starting policy for reinforcement-learning fine-tuning than standard **Behavioral Cloning (BC)**. The key question is not simply which pretrained policy succeeds more often, but **which initialization allows RL to improve more efficiently**.
+University of Zurich (UZH) · Reinforcement Learning research project · HS 2026
 
-- [POSTBC paper](https://arxiv.org/abs/2512.16911)
-- [Official DPPO implementation](https://github.com/irom-princeton/dppo)
-- Environment: **Robomimic Lift**, low-dimensional observations
-- Hardware: **CPU-only RenkuLab**
+We study whether **Posterior Behavioral Cloning (POSTBC)** provides a more useful initialization than standard **Behavioral Cloning (BC)** for subsequent reinforcement-learning fine-tuning. Our current implementation uses a **deterministic ensemble** to estimate uncertainty in expert actions, then fine-tunes pretrained diffusion policies with **DPPO**.
 
-## 1. Experimental approach
+- [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
+- Current benchmark: **Robomimic Lift**, low-dimensional observations; CPU-based experiments on RenkuLab
+- Planned extensions: Robomimic **Can** and **Square**
 
-Our experiments follow three stages:
+## Method
 
-1. **Pretrain BC and POSTBC** on the same small expert-demonstration dataset.
-2. **Fine-tune each pretrained policy with PPO**, holding the intended RL configuration constant.
-3. **Investigate discrepancies** by varying the demonstration sample, normalization statistics, dataset size, and training budget.
+We use the same selected expert demonstrations to train both methods:
 
-The original five-demonstration comparison is our main BC-versus-POSTBC experiment. Later BC-only experiments are **diagnostic ablations** intended to explain why the reproduction differs from the paper; they are not additional POSTBC-versus-BC comparisons.
+1. **BC:** Train a conditional diffusion policy directly on expert state–action sequences.
+2. **Deterministic POSTBC:** Train **100 deterministic MLP action predictors**, each on five bootstrapped expert trajectories; estimate action covariance from disagreement among their predictions; perturb demonstration actions using that covariance (**α = 0.5**); then train a diffusion policy.
+3. **DPPO fine-tuning:** Initialize a separate DPPO run from each pretrained diffusion policy and evaluate success as a function of environment interactions.
 
-### Policies
+For Lift, the diffusion policies use **19-dimensional observations**, **7-dimensional actions**, action chunks of **4**, and **100 diffusion denoising steps**. Fine-tuning uses **20 environments**, **10 fine-tuned denoising steps**, and up to **2.4 million environment transitions** per policy.
 
-**Diffusion BC.** A conditional diffusion model learns to generate expert-like actions from observations. Our Lift setup uses 19-dimensional observations, 7-dimensional actions, an action horizon of 4, one observation-conditioning step, and 100 diffusion denoising steps. The principal training script is `scripts/train_dppo_bc.py`.
+**Controlled seed-43 pretraining:** Both BC and deterministic POSTBC completed **3,000 epochs / 21,000 optimizer updates** with matching AdamW learning-rate schedules (700-update warmup, 21,000-update cycle) and EMA-update rules. POSTBC additionally requires training the ensemble; this extra computational cost is *not* matched by BC. Our deterministic-ensemble method is a research modification, **not an exact reproduction of the paper's Gaussian-ensemble implementation**.
 
-**POSTBC.** We first train an ensemble of **100 Gaussian MLP policies**, each using whole-trajectory bootstrap resampling. We then use ensemble-based perturbations to train a diffusion policy (`scripts/train_postbc_ensemble.py`, `scripts/train_dppo_postbc.py`). The perturbation coefficient is **α = 0.5**. Our intention is to **reproduce the authors’ method as faithfully as possible**, not to substitute a simplified algorithm. Some low-level ensemble architecture and training details were insufficiently specified in the materials available to us, and we do not have the authors’ POSTBC implementation code to check against. We therefore implemented those unspecified details using documented, reasonable choices (including a four-hidden-layer Gaussian MLP ensemble). **Whether those choices exactly match the authors’ implementation is unknown**, rather than a confirmed deliberate deviation. These choices should be checked and revised if authoritative implementation details become available.
+## Results — Robomimic Lift
 
-**PPO fine-tuning.** We initialize DPPO with either pretrained diffusion policy and compare success against environment interactions. The completed runs use 20 parallel environments, 100 total diffusion denoising steps, 10 fine-tuned denoising steps, and **2.4 million environment transitions** per method. These **known experimental-protocol adaptations** were made for CPU-only compute and must be distinguished from uncertainties in the POSTBC implementation. They mean the completed PPO experiment is not yet an exact replication of the paper’s full training protocol.
+Each listed checkpoint was evaluated on **200 episodes**. The figure compares two experiments with different pretraining configurations; **seed 42 was exploratory, while seed 43 matched BC and POSTBC diffusion optimizer schedules**.
 
-## 2. Main experiment: five demonstrations
+![BC vs deterministic POSTBC across seed-42 and seed-43 experiments](results/figures/seed42_seed43_bc_vs_postbc.png)
 
-### Why only five?
+### Controlled experiment: seed 43
 
-The paper studies learning from a small expert dataset. We selected five expert demonstrations from the **Robomimic Lift Multi-Human low-dimensional v1.5** dataset using seed 42. These contain **414 state–action transitions**, yielding **399 four-step training sequences** after preprocessing. Both BC and POSTBC were trained using this initial selection so that the intended comparison is the pretraining method, not different expert data.
+| Environment timesteps | BC success | Deterministic POSTBC success | POSTBC − BC |
+|---:|---:|---:|---:|
+| 24,000 | 53.0% | 42.5% | −10.5 pp |
+| 624,000 | 67.5% | 66.0% | −1.5 pp |
+| 1,224,000 | 83.0% | 85.5% | +2.5 pp |
+| 1,824,000 | 93.0% | 95.0% | +2.0 pp |
+| 2,400,000 | 95.5% | 95.5% | 0.0 pp |
 
-Selection information is recorded in `configs/lift/demo_selection.json`; environment metadata is in `configs/lift/env_meta_v15.json`.
+Full summary: [`results/seed43_controlled_summary.csv`](results/seed43_controlled_summary.csv).
 
-### Final results
+In both runs, deterministic POSTBC **overtook BC at intermediate fine-tuning checkpoints**, but it did not outperform BC at the final checkpoint. In the controlled seed-43 experiment, BC performed better initially and both finished at **95.5%**. The observations motivate further investigation of **when** POSTBC helps, rather than establishing an overall sample-efficiency advantage. More training seeds are needed to assess robustness.
 
-| Initialization | Pretrained success | After 2.4M PPO environment steps |
-|---|---:|---:|
-| **BC** | **46.0%** (92/200) | **99%** (99/100) |
-| **POSTBC** | **39.5%** (79/200) | **69%** (69/100) |
+### Other experiments (historical)
 
-Pretrained policies were evaluated on **200 episodes**; final PPO checkpoints on **100 episodes (seeds 42–141)**. Thus, the two columns use different evaluation sample sizes and should not be interpreted as a paired before/after estimate.
+Before switching to the deterministic ensemble, we tested a **100-member Gaussian POSTBC ensemble**. On the initial five-demonstration setup, its pretrained success was **39.5%**, versus **46.0%** for BC; this implementation is retained in the private research archive, **not** the streamlined shared pipeline. Additional BC-only diagnostics explored demonstration selection (including seed 123), normalization, and a nested 20-demonstration dataset. They suggested substantial sensitivity to expert-data selection and preprocessing, but are not controlled BC-versus-deterministic-POSTBC comparisons. Historical details are recorded in [`results/postbc_lift_pretraining.md`](results/postbc_lift_pretraining.md), if retained in the repository.
 
-**Interpretation.** In our completed single-seed PPO comparison, BC outperformed POSTBC throughout the measured fine-tuning checkpoints and finished 30 percentage points higher. This **does not establish that POSTBC is generally worse**: some unspecified implementation details cannot yet be verified against the authors’ code, our CPU-constrained PPO protocol differs in known ways from the full published protocol, and one training seed is insufficient for a general conclusion.
+## Next experiments
 
-The gap motivated the diagnostic experiments below.
+- **Demonstration scarcity (primary):** Compare BC and deterministic POSTBC using **1, 3, 5, and 10** expert demonstrations on Lift. Use the *same selected trajectories* for both methods in each condition, match diffusion optimization budgets, and compare fine-tuning success curves.
+- **Cross-task comparison (secondary):** Fix the demonstration count (provisionally **10**) and repeat the comparison on **Lift, Can, and Square**. These tasks differ in several ways, not solely in difficulty.
+- **Reliability:** Repeat informative configurations across independent seeds and report both checkpoint performance and RL-interaction efficiency with uncertainty estimates.
 
-## 3. Why we ran additional BC experiments
+These experiments are **planned**, not yet completed.
 
-We wanted to separate several possible explanations for the lower-than-expected pretrained performance: **which demonstrations were sampled**, **how inputs and actions were normalized**, **how many demonstrations were available**, and **how many optimizer updates training received**.
+## Repository guide
 
-### What “normalization” means here
+### Core scripts
 
-The diffusion policy trains on **normalized observations and actions**, rather than their raw numeric values. The preprocessing pipeline uses per-coordinate scaling to approximately **[-1, 1]**, with statistics computed from a chosen reference dataset. Those statistics are saved in a `normalization.npz` file and must be used consistently at evaluation time.
-
-For the **seed-123 dataset**, we tested two alternatives:
-
-- **Own normalization:** compute normalization statistics from the *newly selected seed-123 demonstrations*.
-- **Original normalization:** reuse the normalization statistics from the *original seed-42 five-demonstration dataset*, rather than recomputing them from seed 123.
-
-“Original” therefore means **our first experiment's reference statistics**—not unnormalized data, and not necessarily the official paper's normalization.
-
-This matters because, with very few demonstrations, different sampled trajectories can have quite different observed ranges. The resulting scaling changes what the model sees during training and can affect action generation. The normalization comparison is informative, but should not be treated as a fully isolated causal test unless all other settings and evaluation transformations are verified identical.
-
-### BC ablation results
-
-All success rates below are from **200 evaluation episodes**.
-
-| Dataset / configuration | Optimizer updates | Success |
-|---|---:|---:|
-| 5 demos, seed 42 (initial baseline) | 21,000 | **46.0%** |
-| 5 demos, seed 123, own normalization | 21,000 | **12.5%** |
-| 5 demos, seed 123, original seed-42 normalization | 21,000 | **28.0%** |
-| 20 demos, nested seed 42 | **21,000** | **88.5% (177/200)** |
-| 20 demos, nested seed 42 | **~87,000** | **85.5%** |
-
-#### Experiment A — Change demonstration selection
-
-**Question:** Does the particular set of five expert trajectories matter?
-
-We changed the selection seed from 42 to 123 while retaining the five-demo budget. Success fell from **46.0% to 12.5%** in the run using its own normalization. This suggests **demonstration selection is an important source of variability**. It does not isolate selection perfectly because normalization also differed.
-
-#### Experiment B — Reuse the initial normalization
-
-**Question:** Is some of the seed-123 performance gap related to normalization rather than only the sampled trajectories?
-
-With the seed-123 demonstrations, reusing the seed-42 reference statistics yielded **28.0%** instead of **12.5%**. The improvement suggests that normalization choices matter in this low-data regime, though the result does not by itself explain the full difference from the initial 46.0% baseline.
-
-#### Experiment C — Increase the demonstration count
-
-**Question:** Does BC improve substantially with more expert data?
-
-We constructed a **nested 20-demonstration dataset**: the original seed-42 five demonstrations plus 15 additional trajectories. It contains **1,864 transitions** and **1,804 four-step sequences**. At 3,000 epochs, the larger dataset requires roughly **87,000 optimizer updates**, versus **21,000** for five demonstrations.
-
-This first 20-demo model achieved **85.5%** success. However, it changed **both data quantity and training-update count**, so the improvement could not be attributed to more demonstrations alone.
-
-#### Experiment D — Match the optimizer-update budget
-
-**Question:** Is the 20-demo improvement simply because the model received more gradient updates?
-
-We trained the nested 20-demo dataset for **21,000 optimizer updates**, matching the five-demo baseline rather than matching epochs. It achieved **88.5% (177/200)** success.
-
-At the matched update count, the difference between five and 20 demonstrations was **42.5 percentage points** (46.0% → 88.5%). This provides stronger evidence that the larger dataset is helpful, **subject to verifying the remaining configuration details**.
-
-The 20-demo model also scored **88.5% at 21k** versus **85.5% at ~87k** updates. That 3-point difference over 200 episodes is not enough to conclude that longer training harms performance or that the model has converged.
-
-**Relevant scripts:** `scripts/select_lift_20_nested.py`, `scripts/train_dppo_bc_matched.py`, and `scripts/evaluate_dppo_compare.py`.
-
-## 4. What remains uncertain
-
-The experiments show that small-data BC is sensitive to dataset and preprocessing choices, but several questions remain:
-
-- **Training convergence:** We have final success rates, but not yet sufficient training/validation and gradient diagnostics to determine whether BC optimization has converged.
-- **Unspecified POSTBC implementation details:** We aim to reproduce the paper exactly. Where the publication does not give sufficient low-level detail and author code is unavailable to us, our choices are **best-effort reconstructions**, not intentional simplifications. In particular, the four-hidden-layer Gaussian ensemble implementation must be checked against any newly available authoritative specification. We cannot currently claim bit-for-bit or architecture-exact equivalence.
-- **Known CPU-driven PPO protocol changes:** We used 20 parallel environments and a 2.4-million-transition budget rather than the full reference training setup. These are documented resource adaptations, not choices to alter the POSTBC algorithm.
-- **Unverified evaluation details:** Environment versions, action execution, normalization, and **environment-step counting** need to be checked against the published experiments.
-- **Statistical confidence:** Most comparisons use one training seed; evaluation across 200 episodes does not replace independent training-seed repetitions.
-- **Paper comparison:** The published BC/POSTBC pretraining results are higher than our initial five-demo results. We should not attribute the discrepancy to one cause without controlled tests.
-
-## 5. Next research steps
-
-**Priority 1 — BC convergence diagnostics.** Extend training to log loss against **optimizer updates**, held-out validation loss (with a trajectory-level split), global and per-layer gradient norms, learning rate, and checkpoint success. These measurements will help distinguish undertraining, instability, and overfitting. Gradient plots alone do not prove convergence.
-
-**Priority 2 — DSRL reproduction.** Inspect the public DSRL implementation and reproduce its Lift protocol where computationally feasible. Compare BC- and POSTBC-initialized policies using learning curves and environment interactions to reach a target success rate (provisionally **75%**). **DSRL has not yet been implemented in this project.**
-
-**Priority 3 — Matched and multi-seed comparisons.** Verify evaluation preprocessing and action-step conventions, then repeat key runs across multiple demonstration selections and training seeds.
-
-## 6. Setup and repository structure
-
-Tested on CPU-only RenkuLab with **Python 3.9**, **MuJoCo 3.2.6**, **Robosuite 1.5.1**, **Robomimic 0.5.0**, and **PyTorch 2.8.0 (CPU)**.
-
-```bash
-python -m pip install torch==2.8.0+cpu torchvision==0.23.0+cpu \
-  --index-url https://download.pytorch.org/whl/cpu
-python -m pip install -r requirements.txt
-```
-
-On headless systems, `opencv-python-headless` may be required. Basic environment checks:
-
-```bash
-python scripts/smoke_test_lift.py
-python scripts/smoke_test_robomimic_lift.py
-```
-
-| Path | Contents |
+| Path | What it does |
 |---|---|
-| `scripts/` | Dataset conversion, BC/POSTBC training, evaluation, PPO utilities |
-| `configs/` | Lift metadata, demonstration selection, fine-tuning configuration |
-| `results/postbc_lift_pretraining.md` | More detailed experiment notes |
-| `results/pretraining/`, `results/finetuning_overnight/` | Selected evaluation CSV/JSON results |
-| `requirements.txt`, `environment.yml` | Dependencies |
-| `external/dppo/` | Local upstream DPPO checkout (not committed) |
+| `scripts/select_lift_demos.py` | Selects expert trajectories from the Lift dataset. |
+| `scripts/convert_lift_to_dppo.py` | Converts selected demonstrations into diffusion-training data and normalization statistics. |
+| `scripts/train_dppo_bc_matched.py` | Trains the matched diffusion BC baseline. |
+| `scripts/train_postbc_ensemble_deterministic.py` | Trains bootstrapped deterministic action-prediction ensemble members. |
+| `scripts/train_dppo_postbc_deterministic_matched.py` | Trains the diffusion POSTBC policy using ensemble-derived action perturbations and the matched optimizer schedule. |
+| `scripts/run_seed43_reproducible.sh` | Runs the seed-43 pipeline with the version-controlled matched trainer; requires external DPPO and prepared data. |
+| `scripts/evaluate_dppo_finetuned_safe.py` | Evaluates pretrained/fine-tuned checkpoints and saves episode-level CSVs and metadata. |
+| `scripts/smoke_test_robomimic_lift.py` | Verifies basic Robomimic Lift environment execution. |
+| `scripts/test_dppo_dataset.py` | Checks the prepared DPPO dataset. |
 
-### Reproduction fidelity and evidence
+### Configuration, results, and setup
 
-Our scientific objective is **exact replication of the published method and protocol wherever the paper specifies them**. We distinguish three categories rather than describing the whole implementation as an “approximation”:
+| Path | What it contains |
+|---|---|
+| `configs/lift/demo_selection.json` | Recorded expert-demonstration selection for the initial Lift experiment. |
+| `configs/lift/env_meta_v15.json` | Robosuite Lift environment metadata. |
+| `configs/lift/bc_baseline_manifest.json` | Historical BC baseline configuration record. |
+| `configs/finetuning/lift_cpu_20envs.yaml` | CPU-oriented fine-tuning configuration reference; the **resolved Hydra files from each run** are authoritative. |
+| `results/figures/` | Selected comparison figures. |
+| `results/seed43_controlled_summary.csv` | Controlled seed-43 checkpoint results. |
+| `results/finetuning/`, `results/pretraining/` | Selected small evaluation CSVs and metadata, when tracked. |
+| `README.md`, `requirements.txt`, `environment.yml`, `.gitignore` | Documentation, dependencies, and Git exclusions. |
+| `external/dppo/` | Local upstream DPPO checkout (**not included in Git**). |
+| `data/` | Raw and processed datasets/normalization files (**not included in Git**). |
 
-1. **Paper-specified choices:** Implement these as written and verify them in code and configuration.
-2. **Underspecified choices:** Record our implementation and its rationale; do not assert that it matches the authors’ unpublished code. We have not been able to verify the authors’ original POSTBC implementation against our reconstruction.
-3. **Known resource adaptations:** Clearly label CPU-driven changes to the PPO experimental protocol and avoid presenting those runs as an exact reproduction of the full reported experiment.
+## Setup and reproducibility
 
-The clean collaboration branch intentionally **excludes raw datasets, model checkpoints, generated videos, logs, and local system dependencies**. The earlier `setup/robomimic-lift` branch retains historical research artifacts in Git history. Teammates will need to obtain the Robomimic dataset and generate or separately obtain checkpoints before reproducing evaluations.
+The experiments were developed with **Python 3.9**, **MuJoCo 3.2.6**, **Robosuite 1.5.1**, **Robomimic 0.5.0**, and **PyTorch 2.8.0**. The training environment is CPU-oriented. See the dependency files for the broader package set.
 
-**Scope:** All reported performance is from our CPU-adapted reproduction. Distinguish completed measurements from hypotheses, and avoid interpreting single-seed differences as universal BC-versus-POSTBC conclusions.
+A fresh clone **does not yet run end-to-end without additional setup**: obtain the appropriate Robomimic dataset; select and convert demonstrations; obtain a compatible upstream DPPO checkout; and create the required local `data/dppo/robomimic/lift/` files. Verify the environment and dataset before launching expensive runs:
+
+```bash
+python scripts/smoke_test_robomimic_lift.py
+python scripts/test_dppo_dataset.py
+bash -n scripts/run_seed43_reproducible.sh
+```
+
+The seed-43 launcher is a **fixed experimental reproduction**, not yet a general `--task` / `--num-demos` ablation runner. Pretrained model weights, full checkpoints, raw datasets, local W&B files, and training logs remain outside Git; collaborators must generate or obtain them separately. Avoid reusing an existing experiment output directory.
+
+**Interpretation:** These are CPU-adapted experiments on our implementation. The deterministic ensemble differs from the original Gaussian POSTBC method, and single-seed results should not be generalized without additional controlled runs.
