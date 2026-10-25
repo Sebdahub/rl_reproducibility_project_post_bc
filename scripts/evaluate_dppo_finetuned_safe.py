@@ -1,3 +1,5 @@
+import argparse
+import csv
 import json
 import sys
 from pathlib import Path
@@ -14,8 +16,17 @@ from env.gym_utils.wrapper.robomimic_lowdim import RobomimicLowdimWrapper
 from model.diffusion.mlp_diffusion import DiffusionMLP
 from model.diffusion.diffusion_eval import DiffusionEval
 
-torch.manual_seed(42)
-np.random.seed(42)
+parser = argparse.ArgumentParser()
+parser.add_argument("--method", choices=["bc", "postbc"], required=True)
+parser.add_argument("--checkpoint", required=True)
+parser.add_argument("--episodes", type=int, default=1)
+parser.add_argument("--seed", type=int, default=42)
+parser.add_argument("--output-dir", required=True)
+args = parser.parse_args()
+
+torch.set_num_threads(2)
+torch.manual_seed(args.seed)
+np.random.seed(args.seed)
 
 keys = [
     "robot0_eef_pos",
@@ -55,8 +66,8 @@ network = DiffusionMLP(
 
 model = DiffusionEval(
     network=network,
-    network_path=str(ROOT / "outputs/dppo_bc/lift_100steps/bc_ema_eval.pt"),
-    ft_denoising_steps=0,
+    network_path=str(ROOT / args.checkpoint),
+    ft_denoising_steps=10,
     horizon_steps=4,
     obs_dim=19,
     action_dim=7,
@@ -65,15 +76,23 @@ model = DiffusionEval(
     predict_epsilon=True,
     denoised_clip_value=1.0,
 )
+
+assert hasattr(model, "actor_ft"), "Fine-tuned actor not loaded"
+
 model.eval()
 
-import csv
-
 results = []
-output_path = ROOT / "outputs/dppo_bc/lift_100steps/evaluation_10episodes.csv"
+output_dir = Path(args.output_dir).resolve()
 
-for episode in range(10):
-    seed = 42 + episode
+if output_dir.exists():
+    raise SystemExit(f"Refusing to overwrite existing directory: {output_dir}")
+
+output_dir.mkdir(parents=True, exist_ok=False)
+
+output_path = output_dir / f"evaluation_{args.episodes}episodes.csv"
+
+for episode in range(args.episodes):
+    seed = args.seed + episode
     torch.manual_seed(seed)
     np.random.seed(seed)
 
@@ -97,7 +116,7 @@ for episode in range(10):
             obs, reward, done, info = env.step(action)
             total_reward += float(reward)
 
-            if reward >= 1:
+            if bool(env.env.is_success()["task"]):
                 success = True
                 if first_success_step is None:
                     first_success_step = step + action_index + 1
@@ -111,12 +130,30 @@ for episode in range(10):
     })
 
     print(
-        f"Episode {episode + 1:2d}/10 | "
+        f"Episode {episode + 1:2d}/{args.episodes} | "
         f"Seed: {seed} | "
         f"Success: {success} | "
         f"Reward: {total_reward:.1f}",
         flush=True,
     )
+
+metadata = {
+    "method": args.method,
+    "episodes": args.episodes,
+    "seed_start": args.seed,
+    "seed_end": args.seed + args.episodes - 1,
+    "max_episode_steps": 300,
+    "success_measure": "robomimic_is_success_task_ever",
+    "checkpoint": (
+        "outputs/dppo_bc/lift_100steps/bc_ema_eval.pt"
+        if args.method == "bc"
+        else args.checkpoint
+    ),
+}
+
+(output_dir / "evaluation_metadata.json").write_text(
+    json.dumps(metadata, indent=2)
+)
 
 with open(output_path, "w", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=results[0].keys())

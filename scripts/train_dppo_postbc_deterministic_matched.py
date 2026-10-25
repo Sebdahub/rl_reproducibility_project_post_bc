@@ -1,4 +1,4 @@
-"""CPU-compatible diffusion behavioral cloning training (taken the official DPPO github )."""
+"""CPU-compatible diffusion POST behavioral cloning training."""
 
 import argparse
 import json
@@ -11,10 +11,11 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "external" / "dppo"))
 
 from agent.dataset.sequence import StitchedSequenceDataset
+from train_postbc_ensemble_deterministic import DeterministicEnsembleMLP
 from model.diffusion.mlp_diffusion import DiffusionMLP
 from model.diffusion.diffusion import DiffusionModel
 from util.scheduler import CosineAnnealingWarmupRestarts
@@ -22,13 +23,17 @@ from util.scheduler import CosineAnnealingWarmupRestarts
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dataset-path", type=str, default="data/dppo/robomimic/lift/train.npz")
-    parser.add_argument("--epochs", type=int, default=5)
+    parser.add_argument("--epochs", type=int, default=3000)
+    parser.add_argument("--max-updates", type=int, default=21000)
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--denoising-steps", type=int, default=20)
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output-dir", type=str, default="outputs/dppo_bc/lift")
+    parser.add_argument("--output-dir", type=str, default="outputs/postbc/lift_deterministic_50")
+    parser.add_argument("--ensemble-dir", type=str,
+                        default="outputs/postbc/ensemble_deterministic_3000")
+    parser.add_argument("--ensemble-size", type=int, default=50)
+    parser.add_argument("--alpha", type=float, default=0.5)
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -36,11 +41,36 @@ def main():
     torch.set_num_threads(args.threads)
 
     dataset = StitchedSequenceDataset(
-        dataset_path=str(ROOT / args.dataset_path),
+        dataset_path=str(ROOT / "data/dppo/robomimic/lift/train.npz"),
         horizon_steps=4,
         cond_steps=1,
         device="cpu",
     )
+
+    # Load the pretrained Gaussian ensemble.
+    ensemble = []
+    for i in range(args.ensemble_size):
+        network_i = DeterministicEnsembleMLP()
+
+        checkpoint = torch.load(
+            ROOT / args.ensemble_dir / f"member_{i:03d}.pt",
+            map_location="cpu",
+            weights_only=True,
+        )
+
+        if checkpoint.get("model_type") != "deterministic_mlp":
+            raise ValueError(
+                f"Checkpoint member {i} is not a deterministic MLP"
+            )
+
+        network_i.load_state_dict(checkpoint["model"])
+        network_i.eval()
+        for parameter in network_i.parameters():
+            parameter.requires_grad_(False)
+
+        ensemble.append(network_i)
+
+    print(f"Loaded {len(ensemble)} posterior ensemble members", flush=True)
 
     loader = DataLoader(
         dataset,
@@ -77,8 +107,8 @@ def main():
 
     scheduler = CosineAnnealingWarmupRestarts(
         optimizer,
-        first_cycle_steps=3000,
-        warmup_steps=100,
+        first_cycle_steps=args.max_updates,
+        warmup_steps=700,
         max_lr=1e-4,
         min_lr=1e-5,
     )
@@ -86,12 +116,19 @@ def main():
     # DPPO uses an exponential moving average of model weights.
     ema_model = deepcopy(model)
     ema_decay = 0.995
-    ema_start_epoch = 20
+    ema_start_step = 140
     ema_update_freq = 10
     batch_count = 0
 
     output_dir = ROOT / args.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
+
+    for filename in ("postbc_checkpoint.pt", "training_history.json"):
+        path = output_dir / filename
+        if path.exists():
+            raise FileExistsError(
+                f"Refusing to overwrite existing result: {path}"
+            )
 
     history = []
     total_start = time.perf_counter()
@@ -108,7 +145,34 @@ def main():
         for batch in loader:
             optimizer.zero_grad()
 
-            loss = model.loss(batch.actions, batch.conditions)
+            # Ensemble predictions: (N, B, 28).
+            with torch.no_grad():
+                predictions = torch.stack(
+                    [net(batch.conditions) for net in ensemble],
+                    dim=0,
+                )
+
+                centered = predictions - predictions.mean(
+                    dim=0, keepdim=True
+                )
+
+                # Gaussian sample with ensemble sample covariance.
+                weights = torch.randn(
+                    args.ensemble_size,
+                    predictions.shape[1],
+                    device=predictions.device,
+                    dtype=predictions.dtype,
+                )
+
+                noise = torch.einsum(
+                    "nbi,nb->bi", centered, weights
+                ) / (args.ensemble_size - 1) ** 0.5
+
+                # Convert flat action chunks back to (B, 4, 7).
+                noise = noise.reshape_as(batch.actions)
+                perturbed_actions = batch.actions + args.alpha * noise
+
+            loss = model.loss(perturbed_actions, batch.conditions)
             if not torch.isfinite(loss):
                 raise RuntimeError("Non-finite training loss")
 
@@ -116,8 +180,10 @@ def main():
             optimizer.step()
             losses.append(loss.item())
 
+            scheduler.step()
+
             if batch_count % ema_update_freq == 0:
-                if epoch < ema_start_epoch:
+                if batch_count < ema_start_step:
                     ema_model.load_state_dict(model.state_dict())
                 else:
                     with torch.no_grad():
@@ -129,6 +195,8 @@ def main():
                             )
 
             batch_count += 1
+            if batch_count >= args.max_updates:
+                break
 
         
         epoch_seconds = time.perf_counter() - epoch_start
@@ -147,10 +215,12 @@ def main():
             flush=True,
         )
         
-        scheduler.step()
+        if batch_count >= args.max_updates:
+            break
 
     checkpoint = {
-        "epoch": args.epochs,
+        "epoch": epoch,
+        "optimizer_updates": batch_count,
         "model": model.state_dict(),
         "ema": ema_model.state_dict(),
         "config": vars(args),
@@ -158,7 +228,7 @@ def main():
         "scheduler": scheduler.state_dict(),
     }
 
-    checkpoint_path = output_dir / "bc_checkpoint.pt"
+    checkpoint_path = output_dir / "postbc_checkpoint.pt"
     torch.save(checkpoint, checkpoint_path)
 
     history_path = output_dir / "training_history.json"

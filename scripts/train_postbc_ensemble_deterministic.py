@@ -1,5 +1,7 @@
+"""Train one bootstrapped deterministic MLP ensemble member for POSTBC.
 
-"""Train one bootstrapped Gaussian MLP for PostBC."""
+Experimental implementation. Does not modify the Gaussian ensemble.
+"""
 
 import argparse
 import json
@@ -8,14 +10,37 @@ from pathlib import Path
 
 import numpy as np
 import torch
+import torch.nn as nn
 from torch.utils.data import DataLoader
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "external/dppo"))
 
 from agent.dataset.sequence import StitchedSequenceDataset
-from model.common.mlp_gaussian import Gaussian_MLP
-from model.common.gaussian import GaussianModel
+from model.common.mlp import MLP, ResidualMLP
+
+
+class DeterministicEnsembleMLP(nn.Module):
+    """Match the mean-prediction path of the existing Gaussian_MLP."""
+
+    def __init__(self):
+        super().__init__()
+
+        self.mlp_base = ResidualMLP(
+            [19, 512, 512, 512, 512],
+            activation_type="Mish",
+            out_activation_type="Mish",
+        )
+        self.mlp_mean = MLP(
+            [512, 28],
+            out_activation_type="Identity",
+        )
+
+    def forward(self, cond):
+        batch_size = len(cond["state"])
+        state = cond["state"].reshape(batch_size, -1)
+        prediction = self.mlp_mean(self.mlp_base(state))
+        return torch.tanh(prediction)
 
 
 def main():
@@ -24,10 +49,20 @@ def main():
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--output-dir", type=str, default="outputs/postbc/ensemble_residual")
+    parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument(
+        "--output-dir",
+        type=str,
+        default="outputs/postbc/ensemble_deterministic",
+    )
+    parser.add_argument(
+        "--bootstrap-dir",
+        type=str,
+        default="data/dppo/robomimic/lift/bootstrap_deterministic",
+    )
     args = parser.parse_args()
 
-    torch.set_num_threads(2)
+    torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed + args.member)
     np.random.seed(args.seed + args.member)
 
@@ -35,6 +70,7 @@ def main():
     lengths = source["traj_lengths"]
     boundaries = np.concatenate(([0], np.cumsum(lengths)))
 
+    # Preserve the same trajectory-level bootstrap as the Gaussian trainer.
     rng = np.random.default_rng(args.seed + args.member)
     selected = rng.choice(len(lengths), size=5, replace=True)
 
@@ -43,9 +79,15 @@ def main():
         for i in selected
     ])
 
-    bootstrap_dir = ROOT / "data/dppo/robomimic/lift/bootstrap"
+    bootstrap_dir = ROOT / args.bootstrap_dir
     bootstrap_dir.mkdir(parents=True, exist_ok=True)
+
     bootstrap_path = bootstrap_dir / f"member_{args.member:03d}.npz"
+
+    if bootstrap_path.exists():
+        raise FileExistsError(
+            f"Refusing to overwrite existing bootstrap: {bootstrap_path}"
+        )
 
     np.savez_compressed(
         bootstrap_path,
@@ -62,6 +104,7 @@ def main():
         cond_steps=1,
         device="cpu",
     )
+
     loader = DataLoader(
         dataset,
         batch_size=args.batch_size,
@@ -69,40 +112,41 @@ def main():
         num_workers=0,
     )
 
-    network = Gaussian_MLP(
-        action_dim=7,
-        horizon_steps=4,
-        cond_dim=19,
-        mlp_dims=[512, 512, 512, 512], # added 512 to handle residual ambiguity
-        residual_style=True, # left true to match the diffusion policy as said in the paper
-        fixed_std=None,
-    )
-
-    model = GaussianModel(
-        network=network,
-        horizon_steps=4,
-        device="cpu",
-    )
+    network = DeterministicEnsembleMLP()
 
     optimizer = torch.optim.AdamW(
-        model.parameters(),
+        network.parameters(),
         lr=1e-4,
         weight_decay=1e-6,
     )
 
+    output_dir = ROOT / args.output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    checkpoint_path = output_dir / f"member_{args.member:03d}.pt"
+    history_path = output_dir / f"member_{args.member:03d}_history.json"
+
+    for path in (checkpoint_path, history_path):
+        if path.exists():
+            raise FileExistsError(
+                f"Refusing to overwrite existing result: {path}"
+            )
+
     history = []
 
     for epoch in range(1, args.epochs + 1):
-        model.train()
+        network.train()
         losses = []
 
         for batch in loader:
             optimizer.zero_grad()
 
-            loss, _ = model.loss(
-                true_action=batch.actions,
-                cond=batch.conditions,
-                ent_coef=0.0,
+            predictions = network(batch.conditions)
+            targets = batch.actions.reshape(predictions.shape)
+
+            loss = torch.nn.functional.mse_loss(
+                predictions,
+                targets,
             )
 
             if not torch.isfinite(loss):
@@ -110,42 +154,38 @@ def main():
 
             loss.backward()
             optimizer.step()
+
             losses.append(loss.item())
 
         mean_loss = float(np.mean(losses))
         history.append(mean_loss)
 
-        if epoch == 1 or epoch % 10 == 0:
+        if epoch == 1 or epoch % 10 == 0 or epoch == args.epochs:
             print(
                 f"Member {args.member:03d} | "
                 f"Epoch {epoch}/{args.epochs} | "
-                f"Loss {mean_loss:.5f}",
+                f"MSE {mean_loss:.6f}",
                 flush=True,
             )
 
-    output_dir=ROOT/args.output_dir
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    checkpoint_path = output_dir / f"member_{args.member:03d}.pt"
-
     torch.save(
         {
-            "model": model.state_dict(),
+            "model": network.state_dict(),
             "selected_trajectories": selected.tolist(),
             "epochs": args.epochs,
             "config": vars(args),
+            "model_type": "deterministic_mlp",
         },
         checkpoint_path,
     )
 
-    history_path = output_dir / f"member_{args.member:03d}_history.json"
     history_path.write_text(json.dumps(history, indent=2))
 
     print("\nTraining complete!")
     print("Selected trajectories:", selected.tolist())
     print("Checkpoint:", checkpoint_path)
-    print("Initial loss:", round(history[0], 5))
-    print("Final loss:", round(history[-1], 5))
+    print("Initial MSE:", round(history[0], 6))
+    print("Final MSE:", round(history[-1], 6))
 
 
 if __name__ == "__main__":
