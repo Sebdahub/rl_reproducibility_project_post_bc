@@ -45,6 +45,12 @@ class DeterministicEnsembleMLP(nn.Module):
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--dataset-path",
+        type=str,
+        default="data/dppo/robomimic/lift/train.npz",
+        help="Prepared demonstration dataset, relative to the repository or absolute.",
+    )
     parser.add_argument("--member", type=int, default=0)
     parser.add_argument("--epochs", type=int, default=10)
     parser.add_argument("--batch-size", type=int, default=256)
@@ -66,13 +72,15 @@ def main():
     torch.manual_seed(args.seed + args.member)
     np.random.seed(args.seed + args.member)
 
-    source = np.load(ROOT / "data/dppo/robomimic/lift/train.npz")
+    source = np.load(ROOT / args.dataset_path)
     lengths = source["traj_lengths"]
+    if len(lengths) == 0:
+        raise ValueError("The demonstration dataset contains no trajectories.")
     boundaries = np.concatenate(([0], np.cumsum(lengths)))
 
-    # Preserve the same trajectory-level bootstrap as the Gaussian trainer.
+    # Draw as many trajectories as the source dataset contains, with replacement.
     rng = np.random.default_rng(args.seed + args.member)
-    selected = rng.choice(len(lengths), size=5, replace=True)
+    selected = rng.choice(len(lengths), size=len(lengths), replace=True)
 
     indices = np.concatenate([
         np.arange(boundaries[i], boundaries[i + 1])
