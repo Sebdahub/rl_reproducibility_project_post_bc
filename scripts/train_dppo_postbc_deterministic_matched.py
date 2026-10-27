@@ -11,7 +11,7 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "external" / "dppo"))
 
 from agent.dataset.sequence import StitchedSequenceDataset
@@ -23,6 +23,12 @@ from util.scheduler import CosineAnnealingWarmupRestarts
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--dataset-path",
+        type=str,
+        default="data/dppo/robomimic/lift/train.npz",
+        help="Prepared demonstration dataset, relative to the repository or absolute.",
+    )
     parser.add_argument("--epochs", type=int, default=3000)
     parser.add_argument("--max-updates", type=int, default=21000)
     parser.add_argument("--batch-size", type=int, default=64)
@@ -41,13 +47,13 @@ def main():
     torch.set_num_threads(args.threads)
 
     dataset = StitchedSequenceDataset(
-        dataset_path=str(ROOT / "data/dppo/robomimic/lift/train.npz"),
+        dataset_path=str(ROOT / args.dataset_path),
         horizon_steps=4,
         cond_steps=1,
         device="cpu",
     )
 
-    # Load the pretrained Gaussian ensemble.
+    # Load the pretrained deterministic ensemble.
     ensemble = []
     for i in range(args.ensemble_size):
         network_i = DeterministicEnsembleMLP()
