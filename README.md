@@ -122,6 +122,8 @@ Implement a matched diffusion BC baseline with **fixed, state-independent Gaussi
 
 ### 3. Harder manipulation task: Square — **conditional / planned**
 
+**Responsible:** Sebastian (branch `square_task`), including the GPU access request.
+
 - Assess feasibility of **Robomimic Square**, a more precision-sensitive manipulation setting, using compatible low-dimensional observations, demonstration datasets, normalization, and DPPO configuration. **Can** remains an alternative if Square setup or compute is prohibitive.
 - Select a **fixed, documented expert-demonstration count** for fair three-way comparison; do not assume the Lift count transfers directly without checking task-specific data and difficulty.
 - Begin with environment/dataset smoke tests and a short training/evaluation pilot. Proceed with full BC/σ-BC/POSTBC comparisons **only if the Lift evidence and feasibility justify the expense**.
