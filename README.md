@@ -8,7 +8,7 @@ We investigate **when, why, and at what computational cost Posterior Behavioral 
 - [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
 - **Completed benchmark:** state-based Robomimic **Lift**, including a controlled five-demonstration experiment and a **1–5 expert-demonstration ablation**.
 - **Next priorities (supervisor feedback):** fixed-noise **σ-BC** baseline; **action-coverage** analysis; **Square** task feasibility and pilot experiments, subject to compute and potentially GPU access.
-- **Reproducible setup:** `bash scripts/setup_renku.sh` pins upstream DPPO, applies our tracked patch, and downloads checksum-verified Lift and Square datasets. Python dependencies still require separate installation.
+- **Reproducible setup:** `bash scripts/setup_renku.sh` pins upstream DPPO, applies our tracked patch, and downloads checksum-verified Lift and Square datasets, and installs the pinned Python packages (`requirements-renku.txt`) into the active Python 3.9 virtual environment.
 - **Weights & Biases:** [postbc-robomimic-lift project](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift). The seed-43 training runs and, where uploaded, analysis runs/interactive plots are under this project. Local episode-level CSVs remain the authoritative evaluation artifacts.
 
 ## Method
@@ -187,6 +187,7 @@ Implement a reproducible **held-out expert-action coverage proxy** for pretraine
 | `data/` | Downloaded source HDF5 datasets and converted task-specific data; ignored by Git. |
 | `scripts/setup_renku.sh` | Idempotent setup: clone/pin DPPO, verify/apply patch, download/checksum-verify Lift and Square MH low-dim v1.5 datasets. |
 | `patches/dppo_diffusion_forward.patch` | Tracked one-line patch for upstream `DiffusionModel.forward()` incompatibility. |
+| `requirements-renku.txt` | Exact Python package versions for RenkuLab (installed by `setup_renku.sh`). |
 | `README.md`, `requirements.txt`, `environment.yml`, `.gitignore` | Documentation, dependencies, ignore rules. |
 
 ## Setup and reproducibility
@@ -204,7 +205,7 @@ The script is designed to be **safe to rerun**. It:
 
 1. Clones `https://github.com/irom-princeton/dppo.git` into `external/dppo/`, pins commit **`cc7234ad7ff39a8f32de3af903606723a16f0648`**, and applies `patches/dppo_diffusion_forward.patch` only when needed. It checks the file fingerprint and refuses unexpected modifications.
 2. Downloads **Lift and Square** Robomimic **multi-human low-dimensional v1.5** datasets from the pinned Hugging Face dataset revision **`74fa018461f479cd9fd15b924a16103012096203`**, verifies SHA-256 checksums, and stores them at `data/{lift,square}/mh/low_dim_v15.hdf5`. The script checks existing files instead of downloading them again.
-3. **Does not yet install Python packages** (Part 3 is TODO). Set up the compatible Python environment separately before running simulation or training.
+3. Installs the exact package versions of the working Lift environment from `requirements-renku.txt` (CPU PyTorch 2.8.0, MuJoCo 3.2.6, Robosuite 1.5.1, Robomimic 0.5.0, ...) into the **active Python 3.9 virtual environment** (on RenkuLab: `/home/renku/work/.venv`), then checks for conflicts and verifies key package versions. Packages are installed with `--no-deps`, so `opencv-python-headless` replaces Robosuite's declared `opencv-python`, which needs system OpenGL libraries.
 
 The patch removes an unsupported `deterministic=deterministic` keyword passed to `p_mean_var()` inside upstream `DiffusionModel.forward()`. This is necessary for direct pretrained-policy evaluation; the upstream checkout is otherwise unchanged. Keep `external/dppo/` outside Git and do not separately reapply this patch after running the setup script.
 

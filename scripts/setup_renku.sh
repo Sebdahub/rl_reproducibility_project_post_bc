@@ -8,7 +8,8 @@
 #
 # Part 1 (done): external DPPO checkout at the pinned commit + our one-line patch.
 # Part 2 (done): Robomimic multi-human low-dim datasets (Lift, Square), checksum-verified.
-# Part 3 (TODO): Python packages, once the exact package list is agreed.
+# Part 3 (done): Python packages from requirements-renku.txt into the active virtual environment.
+# Not included: OSMesa for headless rendering (only needed if MuJoCo rendering is used; see README).
 set -euo pipefail
 
 # --- Pinned versions ---------------------------------------------------------
@@ -94,5 +95,44 @@ for entry in "${DATASETS[@]}"; do
   echo "OK: $target (sha256 verified)"
 done
 
-# --- Part 3: Python packages (TODO) ------------------------------------------
-echo "NOTE: Python packages are not installed by this script yet."
+# --- Part 3: Python packages -------------------------------------------------
+# Exact versions of the working Lift environment, see requirements-renku.txt.
+# Installs into the active virtual environment (on RenkuLab: /home/renku/work/.venv).
+REQUIREMENTS="requirements-renku.txt"
+
+python - <<'EOF' || fail "Activate the project's Python 3.9 virtual environment first (e.g. source /home/renku/work/.venv/bin/activate)."
+import sys
+assert sys.version_info[:2] == (3, 9), f"need Python 3.9, found {sys.version.split()[0]}"
+assert sys.prefix != sys.base_prefix, "not inside a virtual environment"
+EOF
+echo "Python: $(command -v python) ($(python --version 2>&1))"
+
+echo "Installing packages from $REQUIREMENTS (first run takes several minutes) ..."
+# --no-deps: install exactly the listed versions and nothing else. The list is complete, and without it pip would
+# add opencv-python (robosuite's declared dependency), which needs system OpenGL libraries that RenkuLab lacks and
+# clashes with opencv-python-headless (both provide the `cv2` module).
+python -m pip install --quiet --disable-pip-version-check --no-deps -r "$REQUIREMENTS"
+
+# Dependency check. The one expected message is robosuite asking for opencv-python (we use the headless build).
+problems="$(python -m pip check --disable-pip-version-check 2>&1 | grep -v '^No broken requirements' \
+  | grep -v '^robosuite 1\.5\.1 requires opencv-python, which is not installed\.$' || true)"
+[[ -z "$problems" ]] || fail "Installed packages have conflicting requirements:"$'\n'"$problems"
+
+# Import check: the packages DPPO and our scripts need, at the expected versions.
+python - <<'EOF' || fail "Package check failed (see above)."
+import importlib
+expected = {
+    "torch": "2.8.0+cpu", "torchvision": "0.23.0+cpu", "numpy": "2.0.2", "mujoco": "3.2.6",
+    "robosuite": "1.5.1", "robomimic": "0.5.0", "gym": "0.26.2", "hydra": "1.3.2", "h5py": "3.14.0",
+    "cv2": "4.11.0",
+}
+bad = []
+for name, version in expected.items():
+    found = importlib.import_module(name).__version__
+    print(f"  {name:12s} {found}")
+    if found != version:
+        bad.append(f"{name} {found} (expected {version})")
+if bad:
+    raise SystemExit("Unexpected versions: " + ", ".join(bad))
+EOF
+echo "OK: Python packages installed and verified."
