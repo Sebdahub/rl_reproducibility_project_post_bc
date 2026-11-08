@@ -107,6 +107,16 @@ assert sys.prefix != sys.base_prefix, "not inside a virtual environment"
 EOF
 echo "Python: $(command -v python) ($(python --version 2>&1))"
 
+# egl-probe and evdev have no prebuilt wheels and are compiled during installation (gcc/g++ come with the
+# RenkuLab image). egl-probe's build calls the `cmake` program, so the pinned cmake package (which puts `cmake`
+# into the environment's bin/ directory) must be installed BEFORE the rest; pip builds all packages before
+# installing any of them.
+venv_bin="$(python -c 'import os, sys; print(os.path.join(sys.prefix, "bin"))')"
+export PATH="$venv_bin:$PATH"
+cmake_pin="$(grep -E '^cmake==' "$REQUIREMENTS")" || fail "No cmake pin found in $REQUIREMENTS."
+python -m pip install --quiet --disable-pip-version-check --no-deps "$cmake_pin"
+echo "Build tool: $(cmake --version | head -n 1)"
+
 echo "Installing packages from $REQUIREMENTS (first run takes several minutes) ..."
 # --no-deps: install exactly the listed versions and nothing else. The list is complete, and without it pip would
 # add opencv-python (robosuite's declared dependency), which needs system OpenGL libraries that RenkuLab lacks and
