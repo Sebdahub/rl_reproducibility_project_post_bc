@@ -30,6 +30,16 @@ def main():
     parser.add_argument("--threads", type=int, default=2)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", type=str, default="outputs/dppo_bc/lift")
+    # Task dimensions and network architecture. Defaults are the Lift values used in all
+    # existing Lift experiments; other tasks must match the DPPO finetuning config
+    # (cfg/robomimic/finetune/<task>/ft_ppo_diffusion_mlp.yaml, section model.actor),
+    # otherwise DPPO cannot load the pretrained weights.
+    parser.add_argument("--obs-dim", type=int, default=19)
+    parser.add_argument("--action-dim", type=int, default=7)
+    parser.add_argument("--time-dim", type=int, default=16)
+    parser.add_argument("--mlp-dims", type=int, nargs="+", default=[512, 512, 512])
+    parser.add_argument("--cond-mlp-dims", type=int, nargs="+", default=None,
+                        help="Observation encoder sizes, e.g. '512 64' for Square; omit for none (Lift).")
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -50,20 +60,31 @@ def main():
         num_workers=0,
     )
 
+    # Fail early if the dataset does not match the requested dimensions.
+    sample = dataset[0]
+    data_obs_dim = sample.conditions["state"].shape[-1]
+    data_action_dim = sample.actions.shape[-1]
+    if (data_obs_dim, data_action_dim) != (args.obs_dim, args.action_dim):
+        raise ValueError(
+            f"Dataset has obs_dim={data_obs_dim}, action_dim={data_action_dim}, but "
+            f"--obs-dim={args.obs_dim}, --action-dim={args.action_dim} were given."
+        )
+
     network = DiffusionMLP(
-        action_dim=7,
+        action_dim=args.action_dim,
         horizon_steps=4,
-        cond_dim=19,
-        time_dim=16,
-        mlp_dims=[512, 512, 512],
+        cond_dim=args.obs_dim,
+        time_dim=args.time_dim,
+        mlp_dims=args.mlp_dims,
+        cond_mlp_dims=args.cond_mlp_dims,
         residual_style=True,
     )
 
     model = DiffusionModel(
         network=network,
         horizon_steps=4,
-        obs_dim=19,
-        action_dim=7,
+        obs_dim=args.obs_dim,
+        action_dim=args.action_dim,
         denoising_steps=args.denoising_steps,
         predict_epsilon=True,
         denoised_clip_value=1.0,

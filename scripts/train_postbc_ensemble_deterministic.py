@@ -20,19 +20,24 @@ from agent.dataset.sequence import StitchedSequenceDataset
 from model.common.mlp import MLP, ResidualMLP
 
 
+# Lift values, used by all existing Lift experiments. Checkpoints written before the
+# architecture was recorded (see "architecture" in the saved checkpoint) are Lift members.
+LIFT_ARCHITECTURE = {"obs_dim": 19, "action_dim": 7, "horizon_steps": 4, "hidden_dim": 512}
+
+
 class DeterministicEnsembleMLP(nn.Module):
     """Match the mean-prediction path of the existing Gaussian_MLP."""
 
-    def __init__(self):
+    def __init__(self, obs_dim=19, action_dim=7, horizon_steps=4, hidden_dim=512):
         super().__init__()
 
         self.mlp_base = ResidualMLP(
-            [19, 512, 512, 512, 512],
+            [obs_dim, hidden_dim, hidden_dim, hidden_dim, hidden_dim],
             activation_type="Mish",
             out_activation_type="Mish",
         )
         self.mlp_mean = MLP(
-            [512, 28],
+            [hidden_dim, action_dim * horizon_steps],
             out_activation_type="Identity",
         )
 
@@ -41,6 +46,17 @@ class DeterministicEnsembleMLP(nn.Module):
         state = cond["state"].reshape(batch_size, -1)
         prediction = self.mlp_mean(self.mlp_base(state))
         return torch.tanh(prediction)
+
+
+def load_ensemble_member(path):
+    """Rebuild a trained ensemble member with the architecture stored in its checkpoint."""
+    checkpoint = torch.load(path, map_location="cpu", weights_only=True)
+    if checkpoint.get("model_type") != "deterministic_mlp":
+        raise ValueError(f"Checkpoint {path} is not a deterministic MLP")
+    architecture = checkpoint.get("architecture", LIFT_ARCHITECTURE)
+    network = DeterministicEnsembleMLP(**architecture)
+    network.load_state_dict(checkpoint["model"])
+    return network, architecture
 
 
 def main():
@@ -66,6 +82,12 @@ def main():
         type=str,
         default="data/dppo/robomimic/lift/bootstrap_deterministic",
     )
+    # Task dimensions and network width. Defaults are the Lift values. The paper uses the
+    # same architecture and dimensions for the ensemble as for the diffusion policy
+    # (App. D.1), i.e. --hidden-dim 1024 for Square.
+    parser.add_argument("--obs-dim", type=int, default=19)
+    parser.add_argument("--action-dim", type=int, default=7)
+    parser.add_argument("--hidden-dim", type=int, default=512)
     args = parser.parse_args()
 
     torch.set_num_threads(args.threads)
@@ -73,6 +95,15 @@ def main():
     np.random.seed(args.seed + args.member)
 
     source = np.load(ROOT / args.dataset_path)
+
+    # Fail early (before writing any file) if the dataset does not match the requested dimensions.
+    data_dims = (source["states"].shape[1], source["actions"].shape[1])
+    if data_dims != (args.obs_dim, args.action_dim):
+        raise ValueError(
+            f"Dataset has (obs_dim, action_dim)={data_dims}, but "
+            f"--obs-dim={args.obs_dim}, --action-dim={args.action_dim} were given."
+        )
+
     lengths = source["traj_lengths"]
     if len(lengths) == 0:
         raise ValueError("The demonstration dataset contains no trajectories.")
@@ -120,7 +151,13 @@ def main():
         num_workers=0,
     )
 
-    network = DeterministicEnsembleMLP()
+    architecture = {
+        "obs_dim": args.obs_dim,
+        "action_dim": args.action_dim,
+        "horizon_steps": 4,
+        "hidden_dim": args.hidden_dim,
+    }
+    network = DeterministicEnsembleMLP(**architecture)
 
     optimizer = torch.optim.AdamW(
         network.parameters(),
@@ -183,6 +220,7 @@ def main():
             "epochs": args.epochs,
             "config": vars(args),
             "model_type": "deterministic_mlp",
+            "architecture": architecture,
         },
         checkpoint_path,
     )
