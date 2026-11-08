@@ -8,7 +8,7 @@ We investigate **when, why, and at what computational cost Posterior Behavioral 
 - [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
 - **Completed benchmark:** state-based Robomimic **Lift**, including a controlled five-demonstration experiment and a **1–5 expert-demonstration ablation**.
 - **Next priorities (supervisor feedback):** fixed-noise **σ-BC** baseline; **action-coverage** analysis; **Square** task feasibility and pilot experiments, subject to compute and potentially GPU access.
-- **Reproducible setup:** `bash scripts/setup_renku.sh` pins upstream DPPO, applies our tracked patch, and downloads checksum-verified Lift and Square datasets. Python dependencies still require separate installation.
+- **Reproducible setup:** `bash scripts/setup_renku.sh` pins upstream DPPO, applies our tracked patch, downloads checksum-verified Lift and Square datasets, and installs the pinned Python packages (`requirements-renku.txt`) into the active Python 3.9 virtual environment.
 - **Weights & Biases:** [postbc-robomimic-lift project](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift). The seed-43 training runs and, where uploaded, analysis runs/interactive plots are under this project. Local episode-level CSVs remain the authoritative evaluation artifacts.
 
 ## Method
@@ -171,13 +171,16 @@ Implement a reproducible **held-out expert-action coverage proxy** for pretraine
 | `scripts/run_seed43_reproducible.sh` | Earlier controlled seed-43 pipeline (distinct from ablation). |
 | `scripts/smoke_test_robomimic_lift.py` | Robomimic Lift environment smoke test. |
 | `scripts/test_dppo_dataset.py` | DPPO dataset validation. |
+| `scripts/square_dppo_speedtest.sh` | Short DPPO fine-tuning run on Square (DPPO's own pretrained checkpoint) to measure environment steps per hour; settings via `N_ENVS`, `THREADS`, `DENOISING_STEPS`, `N_ITR`. Timing only, not an experiment result. |
+| `scripts/summarize_dppo_speedtest.py` | Summarizes a DPPO log: time per iteration, split into simulation and network training. |
 
 ### Configuration and artifacts
 
 | Path | Contents / availability |
 |---|---|
 | `configs/lift/demo_selection.json` | Historical Lift demonstration selection. |
-| `configs/lift/env_meta_v15.json` | Lift environment metadata. |
+| `configs/lift/env_meta_v15.json` | Lift environment metadata (identical to the `env_args` stored in the Lift MH v1.5 dataset). |
+| `configs/square/env_meta_v15.json` | Square environment metadata for Robosuite 1.5.1, taken from the `env_args` stored in the Square MH v1.5 dataset (identical to the Lift file except `env_name`). Use this instead of DPPO's `cfg/robomimic/env_meta/square.json`, which uses the Robosuite 1.4 controller format. |
 | `configs/lift/bc_baseline_manifest.json` | Historical BC reference settings. |
 | `configs/finetuning/lift_cpu_20envs.yaml` | CPU-oriented reference; **resolved Hydra configs within each run are authoritative**. |
 | `results/figures/` | Selected comparison figures, if committed. |
@@ -185,13 +188,14 @@ Implement a reproducible **held-out expert-action coverage proxy** for pretraine
 | `experiments/lift_demo_ablation_seed43/` | Local ablation artifacts; **untracked by default** (do not commit wholesale). |
 | `external/dppo/` | Local checkout of pinned upstream DPPO (ignored by Git); created and patched by `scripts/setup_renku.sh`. |
 | `data/` | Downloaded source HDF5 datasets and converted task-specific data; ignored by Git. |
-| `scripts/setup_renku.sh` | Idempotent setup: clone/pin DPPO, verify/apply patch, download/checksum-verify Lift and Square MH low-dim v1.5 datasets. |
+| `scripts/setup_renku.sh` | Idempotent setup: clone/pin DPPO, verify/apply patch, download/checksum-verify Lift and Square MH low-dim v1.5 datasets, install and verify pinned Python packages. |
 | `patches/dppo_diffusion_forward.patch` | Tracked one-line patch for upstream `DiffusionModel.forward()` incompatibility. |
-| `README.md`, `requirements.txt`, `environment.yml`, `.gitignore` | Documentation, dependencies, ignore rules. |
+| `requirements-renku.txt` | Exact Python package versions for RenkuLab (installed by `setup_renku.sh`). |
+| `README.md`, `requirements.txt`, `environment.yml`, `.gitignore` | Documentation, dependencies, ignore rules. `environment.yml` defines the RenkuLab image's base conda environment; `requirements.txt` is an older, incomplete list (use `requirements-renku.txt`). |
 
 ## Setup and reproducibility
 
-The Lift experiments were developed in RenkuLab with **Python 3.9**, **MuJoCo 3.2.6**, **Robosuite 1.5.1**, **Robomimic 0.5.0**, and **PyTorch 2.8.0**. Keep the repository under `/home/renku/work/` for RenkuLab persistent storage (confirm persistence in your own session). The `data/` and `external/` directories are local and **not shared automatically by Git**.
+The Lift experiments were developed in RenkuLab with **Python 3.9**, **MuJoCo 3.2.6**, **Robosuite 1.5.1**, **Robomimic 0.5.0**, and **PyTorch 2.8.0**. Keep the repository under `/home/renku/work/` for RenkuLab persistent storage (confirm persistence in your own session). In our experience, **launching a new session (e.g. with a different resource class) started with an empty `/home/renku/work/`**: rerun `setup_renku.sh` and keep results you need outside the session (Git, W&B, download). The `data/` and `external/` directories are local and **not shared automatically by Git**.
 
 ### Fresh RenkuLab setup
 
@@ -204,17 +208,17 @@ The script is designed to be **safe to rerun**. It:
 
 1. Clones `https://github.com/irom-princeton/dppo.git` into `external/dppo/`, pins commit **`cc7234ad7ff39a8f32de3af903606723a16f0648`**, and applies `patches/dppo_diffusion_forward.patch` only when needed. It checks the file fingerprint and refuses unexpected modifications.
 2. Downloads **Lift and Square** Robomimic **multi-human low-dimensional v1.5** datasets from the pinned Hugging Face dataset revision **`74fa018461f479cd9fd15b924a16103012096203`**, verifies SHA-256 checksums, and stores them at `data/{lift,square}/mh/low_dim_v15.hdf5`. The script checks existing files instead of downloading them again.
-3. **Does not yet install Python packages** (Part 3 is TODO). Set up the compatible Python environment separately before running simulation or training.
+3. Installs the exact package versions of the working Lift environment from `requirements-renku.txt` (CPU PyTorch 2.8.0, MuJoCo 3.2.6, Robosuite 1.5.1, Robomimic 0.5.0, ...) into the **active Python 3.9 virtual environment** (on RenkuLab: `/home/renku/work/.venv`), then checks for conflicts and verifies key package versions. Packages are installed with `--no-deps`, so `opencv-python-headless` replaces Robosuite's declared `opencv-python`, which needs system OpenGL libraries.
 
 The patch removes an unsupported `deterministic=deterministic` keyword passed to `p_mean_var()` inside upstream `DiffusionModel.forward()`. This is necessary for direct pretrained-policy evaluation; the upstream checkout is otherwise unchanged. Keep `external/dppo/` outside Git and do not separately reapply this patch after running the setup script.
 
-For headless CPU-only RenkuLab sessions, MuJoCo may require **OSMesa** libraries. Our original session used local `.local-apt/` and `.local-mesa/` installations rather than system-wide packages. This workaround is **not installed by `setup_renku.sh`**; use it only if the session lacks working OpenGL/OSMesa dependencies.
+For headless CPU-only RenkuLab sessions, MuJoCo may require **OSMesa** libraries. Our original session used local `.local-apt/` and `.local-mesa/` installations rather than system-wide packages. This workaround is **not installed by `setup_renku.sh`**. Simulation without rendering does not need it: with the packages from `setup_renku.sh`, the Lift smoke test and DPPO Square fine-tuning ran in a session without any OpenGL libraries. It may still be needed for rendering (videos, image observations).
 
 ### Lift compatibility and Square adaptation
 
 The existing Lift pipeline continues to use its original defaults. For Square, pass **`--obs-dim 23 --action-dim 7`** to the conversion and policy-pretraining scripts, and choose a Square-compatible architecture. The configurable arguments include `--mlp-dims`, `--time-dim`, and `--cond-mlp-dims` for diffusion policies, plus `--hidden-dim` for ensemble members. Ensemble checkpoints now record their architecture; older Lift checkpoints without that metadata fall back to the original Lift specification.
 
-**Important:** Match the pretrained diffusion network to the **Square DPPO fine-tuning config** (`external/dppo/cfg/robomimic/finetune/<task>/ft_ppo_diffusion_mlp.yaml`, `model.actor`). Use Square-specific demonstration selection, conversion, normalization and environment metadata. **Square end-to-end training/evaluation has not yet been validated** by the completed Lift results.
+**Important:** Match the pretrained diffusion network to the **Square DPPO fine-tuning config** (`external/dppo/cfg/robomimic/finetune/<task>/ft_ppo_diffusion_mlp.yaml`, `model.actor`). Use Square-specific demonstration selection, conversion, normalization and environment metadata (`configs/square/env_meta_v15.json`). **Square end-to-end training/evaluation has not yet been validated** by the completed Lift results.
 
 ### Smoke checks (after installing Python dependencies)
 
