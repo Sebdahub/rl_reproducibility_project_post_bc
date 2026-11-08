@@ -50,19 +50,4 @@ python script/run.py \
   train.val_freq=100000 +train.force_train=true \
   2>&1 | tee "$OUT/logs/$RUN.log"
 
-# DPPO logs one line per iteration: "<itr>: step <total env steps> | ... | t:<seconds for this iteration>".
-python - "$OUT/logs/$RUN.log" "$N_ENVS" "$N_STEPS" <<'EOF'
-import re, sys
-log, n_envs, n_steps = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
-rows = [(int(m[1]), float(m[2])) for m in re.finditer(r"step\s+(\d+) \|.*?\| t:\s*([\d.]+)", open(log).read())]
-if not rows:
-    sys.exit("No iteration lines found in the log; the run probably failed (see the log).")
-per_itr = n_envs * n_steps * 4
-print(f"\nIterations: {len(rows)}, environment steps per iteration: {per_itr}")
-for i, (step, t) in enumerate(rows):
-    print(f"  iteration {i}: {t:7.1f} s  -> {per_itr / t * 3600:12,.0f} env steps/hour")
-later = rows[1:] or rows   # the first iteration includes start-up time
-rate = per_itr * len(later) / sum(t for _, t in later) * 3600
-print(f"Throughput (excluding iteration 0 if possible): {rate:,.0f} env steps/hour")
-print(f"  -> 1M steps: {1e6 / rate:.1f} h, 10M steps: {1e7 / rate:.1f} h, 16M steps: {1.6e7 / rate:.1f} h")
-EOF
+python "$ROOT/scripts/summarize_dppo_speedtest.py" "$OUT/logs/$RUN.log" "$N_ENVS" "$N_STEPS"
