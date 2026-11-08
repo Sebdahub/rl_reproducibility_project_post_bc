@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "external" / "dppo"))
 
 from agent.dataset.sequence import StitchedSequenceDataset
-from train_postbc_ensemble_deterministic import DeterministicEnsembleMLP
+from train_postbc_ensemble_deterministic import load_ensemble_member
 from model.diffusion.mlp_diffusion import DiffusionMLP
 from model.diffusion.diffusion import DiffusionModel
 from util.scheduler import CosineAnnealingWarmupRestarts
@@ -40,6 +40,14 @@ def main():
                         default="outputs/postbc/ensemble_deterministic_3000")
     parser.add_argument("--ensemble-size", type=int, default=50)
     parser.add_argument("--alpha", type=float, default=0.5)
+    # Task dimensions and network architecture: same arguments and Lift defaults as in
+    # train_dppo_bc_matched.py, so BC and POSTBC policies are built identically.
+    parser.add_argument("--obs-dim", type=int, default=19)
+    parser.add_argument("--action-dim", type=int, default=7)
+    parser.add_argument("--time-dim", type=int, default=16)
+    parser.add_argument("--mlp-dims", type=int, nargs="+", default=[512, 512, 512])
+    parser.add_argument("--cond-mlp-dims", type=int, nargs="+", default=None,
+                        help="Observation encoder sizes, e.g. '512 64' for Square; omit for none (Lift).")
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -53,23 +61,29 @@ def main():
         device="cpu",
     )
 
-    # Load the pretrained deterministic ensemble.
-    ensemble = []
-    for i in range(args.ensemble_size):
-        network_i = DeterministicEnsembleMLP()
-
-        checkpoint = torch.load(
-            ROOT / args.ensemble_dir / f"member_{i:03d}.pt",
-            map_location="cpu",
-            weights_only=True,
+    # Fail early if the dataset does not match the requested dimensions.
+    sample = dataset[0]
+    data_dims = (sample.conditions["state"].shape[-1], sample.actions.shape[-1])
+    if data_dims != (args.obs_dim, args.action_dim):
+        raise ValueError(
+            f"Dataset has (obs_dim, action_dim)={data_dims}, but "
+            f"--obs-dim={args.obs_dim}, --action-dim={args.action_dim} were given."
         )
 
-        if checkpoint.get("model_type") != "deterministic_mlp":
+    # Load the pretrained deterministic ensemble. Each member is rebuilt with the
+    # architecture stored in its checkpoint (old checkpoints without it are Lift members).
+    ensemble = []
+    for i in range(args.ensemble_size):
+        network_i, architecture = load_ensemble_member(
+            ROOT / args.ensemble_dir / f"member_{i:03d}.pt"
+        )
+        member_dims = (architecture["obs_dim"], architecture["action_dim"])
+        if member_dims != (args.obs_dim, args.action_dim):
             raise ValueError(
-                f"Checkpoint member {i} is not a deterministic MLP"
+                f"Ensemble member {i} has (obs_dim, action_dim)={member_dims}, but "
+                f"--obs-dim={args.obs_dim}, --action-dim={args.action_dim} were given."
             )
 
-        network_i.load_state_dict(checkpoint["model"])
         network_i.eval()
         for parameter in network_i.parameters():
             parameter.requires_grad_(False)
@@ -86,19 +100,20 @@ def main():
     )
 
     network = DiffusionMLP(
-        action_dim=7,
+        action_dim=args.action_dim,
         horizon_steps=4,
-        cond_dim=19,
-        time_dim=16,
-        mlp_dims=[512, 512, 512],
+        cond_dim=args.obs_dim,
+        time_dim=args.time_dim,
+        mlp_dims=args.mlp_dims,
+        cond_mlp_dims=args.cond_mlp_dims,
         residual_style=True,
     )
 
     model = DiffusionModel(
         network=network,
         horizon_steps=4,
-        obs_dim=19,
-        action_dim=7,
+        obs_dim=args.obs_dim,
+        action_dim=args.action_dim,
         denoising_steps=args.denoising_steps,
         predict_epsilon=True,
         denoised_clip_value=1.0,
@@ -151,7 +166,7 @@ def main():
         for batch in loader:
             optimizer.zero_grad()
 
-            # Ensemble predictions: (N, B, 28).
+            # Ensemble predictions: (N, B, action_dim * horizon_steps), e.g. (N, B, 28).
             with torch.no_grad():
                 predictions = torch.stack(
                     [net(batch.conditions) for net in ensemble],

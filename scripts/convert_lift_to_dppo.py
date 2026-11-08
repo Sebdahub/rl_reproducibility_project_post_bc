@@ -32,6 +32,10 @@ parser.add_argument(
     type=int,
     default=5,
 )
+# Expected dimensions after concatenating OBS_KEYS. Defaults are Lift (3 + 4 + 2 + 10 = 19);
+# Square uses the same keys with a 14-dimensional "object" vector (3 + 4 + 2 + 14 = 23).
+parser.add_argument("--obs-dim", type=int, default=19)
+parser.add_argument("--action-dim", type=int, default=7)
 args = parser.parse_args()
 
 SOURCE = args.source
@@ -75,8 +79,12 @@ with h5py.File(SOURCE, "r") as f:
         act = group["actions"][:]
         rew = group["rewards"][:]
 
-        assert obs.shape[1] == 19
-        assert act.shape[1] == 7
+        assert obs.shape[1] == args.obs_dim, (
+            f"{demo}: observation has {obs.shape[1]} dimensions, expected --obs-dim={args.obs_dim}"
+        )
+        assert act.shape[1] == args.action_dim, (
+            f"{demo}: action has {act.shape[1]} dimensions, expected --action-dim={args.action_dim}"
+        )
         assert len(obs) == len(act) == len(rew)
 
         states.append(obs)
