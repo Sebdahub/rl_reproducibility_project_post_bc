@@ -6,8 +6,9 @@
 #
 # Safe to run more than once: steps that are already done are checked and skipped.
 #
-# Part 1 (this file, done): external DPPO checkout at the pinned commit + our one-line patch.
-# Part 2 (TODO):            Python packages, once the exact package list is agreed.
+# Part 1 (done): external DPPO checkout at the pinned commit + our one-line patch.
+# Part 2 (done): Robomimic multi-human low-dim datasets (Lift, Square), checksum-verified.
+# Part 3 (TODO): Python packages, once the exact package list is agreed.
 set -euo pipefail
 
 # --- Pinned versions ---------------------------------------------------------
@@ -65,5 +66,33 @@ changed="$(git -C "$DPPO_DIR" diff --name-only)"
   || fail "Expected only $PATCHED_FILE to differ from upstream DPPO, found: ${changed:-nothing}"
 echo "OK: DPPO $DPPO_COMMIT with exactly one patched file ($PATCHED_FILE)."
 
-# --- Part 2: Python packages (TODO) ------------------------------------------
+# --- Part 2: Robomimic datasets ----------------------------------------------
+# Official robomimic v0.5 source (HF repo amandlek/robomimic, now redirecting to robomimic/robomimic_datasets),
+# pinned to one repository revision. The paper pretrains on the multi-human (MH) datasets (App. D.1).
+HF_BASE="https://huggingface.co/datasets/robomimic/robomimic_datasets/resolve"
+HF_REVISION="74fa018461f479cd9fd15b924a16103012096203"
+# task  sha256 of v1.5/<task>/mh/low_dim_v15.hdf5
+DATASETS=(
+  "lift   d8bc0de2ca48d0b834ab36561182182d101f4e84bfcec365291ec7acf12124dd"
+  "square da7dee0b6da49feae81dbde8fc6508660788e2131098f72ca44f60528405172d"
+)
+
+for entry in "${DATASETS[@]}"; do
+  read -r task sha <<< "$entry"
+  target="data/$task/mh/low_dim_v15.hdf5"
+  if [[ -f "$target" ]]; then
+    echo "$target exists, checking checksum ..."
+  else
+    echo "Downloading $task MH low_dim v1.5 to $target ..."
+    mkdir -p "$(dirname "$target")"
+    # Download to a temporary name first, so an interrupted download never looks complete.
+    curl -fL --retry 3 -o "$target.part" "$HF_BASE/$HF_REVISION/v1.5/$task/mh/low_dim_v15.hdf5"
+    mv "$target.part" "$target"
+  fi
+  echo "$sha  $target" | sha256sum --check --quiet \
+    || fail "$target does not match the expected checksum; delete it and rerun, or inspect it manually."
+  echo "OK: $target (sha256 verified)"
+done
+
+# --- Part 3: Python packages (TODO) ------------------------------------------
 echo "NOTE: Python packages are not installed by this script yet."
