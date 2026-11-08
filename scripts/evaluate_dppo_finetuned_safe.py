@@ -17,7 +17,8 @@ from model.diffusion.mlp_diffusion import DiffusionMLP
 from model.diffusion.diffusion_eval import DiffusionEval
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--method", choices=["bc", "postbc"], required=True)
+# Only recorded in evaluation_metadata.json; it does not change how the checkpoint is evaluated.
+parser.add_argument("--method", choices=["bc", "sigma_bc", "postbc"], required=True)
 parser.add_argument("--checkpoint", required=True)
 parser.add_argument("--episodes", type=int, default=1)
 parser.add_argument("--seed", type=int, default=42)
@@ -144,11 +145,9 @@ metadata = {
     "seed_end": args.seed + args.episodes - 1,
     "max_episode_steps": 300,
     "success_measure": "robomimic_is_success_task_ever",
-    "checkpoint": (
-        "outputs/dppo_bc/lift_100steps/bc_ema_eval.pt"
-        if args.method == "bc"
-        else args.checkpoint
-    ),
+    # Earlier versions wrote a fixed, wrong path here for --method bc (the evaluated checkpoint was always
+    # args.checkpoint); success results were not affected.
+    "checkpoint": args.checkpoint,
 }
 
 (output_dir / "evaluation_metadata.json").write_text(
