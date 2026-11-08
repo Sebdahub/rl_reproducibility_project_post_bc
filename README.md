@@ -7,7 +7,8 @@ We investigate **when, why, and at what computational cost Posterior Behavioral 
 
 - [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
 - **Completed benchmark:** state-based Robomimic **Lift**, including a controlled five-demonstration experiment and a **1–5 expert-demonstration ablation**.
-- **Next priorities (supervisor feedback):** fixed-noise **σ-BC** baseline; **action-coverage** analysis; optional harder **Square** task, subject to compute and potentially GPU access.
+- **Next priorities (supervisor feedback):** fixed-noise **σ-BC** baseline; **action-coverage** analysis; **Square** task feasibility and pilot experiments, subject to compute and potentially GPU access.
+- **Reproducible setup:** `bash scripts/setup_renku.sh` pins upstream DPPO, applies our tracked patch, and downloads checksum-verified Lift and Square datasets. Python dependencies still require separate installation.
 - **Weights & Biases:** [postbc-robomimic-lift project](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift). The seed-43 training runs and, where uploaded, analysis runs/interactive plots are under this project. Local episode-level CSVs remain the authoritative evaluation artifacts.
 
 ## Method
@@ -21,7 +22,7 @@ We compare policies trained from **the same selected expert demonstrations** wit
 
 This deterministic ensemble is an **investigated implementation variant**, **not** an architecture-exact reproduction of the POSTBC paper's Gaussian-ensemble posterior.
 
-For Lift, policies use **19-dimensional observations**, **7-dimensional actions**, **4-action chunks**, a diffusion MLP with **three 512-unit hidden layers**, and **100 denoising steps**. DPPO uses **20 parallel environments**, **10 optimized denoising steps**, **100 iterations**, and approximately **2.4 million environment transitions per run**.
+For Lift, policies use **19-dimensional observations**, **7-dimensional actions**, **4-action chunks**, a diffusion MLP with **three 512-unit hidden layers**, and **100 denoising steps**. DPPO uses **20 parallel environments**, **10 optimized denoising steps**, **100 iterations**, and approximately **2.4 million environment transitions per run**. The updated pretraining scripts retain Lift defaults but accept task-specific dimensions and model architectures for Square (23-dimensional observations, 7-dimensional actions).
 
 ### Pretraining configurations
 
@@ -159,10 +160,10 @@ Implement a reproducible **held-out expert-action coverage proxy** for pretraine
 | Path | Purpose |
 |---|---|
 | `scripts/select_lift_demos.py` | Selects Lift expert trajectories. |
-| `scripts/convert_lift_to_dppo.py` | Converts demonstrations into DPPO-compatible sequences and normalization/statistics artifacts. |
-| `scripts/train_dppo_bc_matched.py` | Matched BC diffusion pretraining. |
-| `scripts/train_postbc_ensemble_deterministic.py` | Bootstrapped deterministic posterior ensemble pretraining. |
-| `scripts/train_dppo_postbc_deterministic_matched.py` | POSTBC diffusion pretraining with covariance-based perturbations. |
+| `scripts/convert_lift_to_dppo.py` | Converts demonstrations into DPPO sequences and normalization artifacts; accepts `--obs-dim` (Lift 19, Square 23) and `--action-dim` (7). |
+| `scripts/train_dppo_bc_matched.py` | Matched BC diffusion pretraining; accepts `--obs-dim`, `--action-dim`, `--time-dim`, `--mlp-dims`, `--cond-mlp-dims` and validates dataset dimensions. |
+| `scripts/train_postbc_ensemble_deterministic.py` | Deterministic ensemble pretraining; configurable dimensions/width and architecture metadata saved in checkpoints. |
+| `scripts/train_dppo_postbc_deterministic_matched.py` | POSTBC diffusion pretraining with matching configurable architecture; loads and validates ensemble-member checkpoint architectures. |
 | `scripts/run_lift_demo_ablation.sh` | **New:** resumable k=1–5 ablation orchestrator: preparation, pretraining, DPPO, checkpoint evaluations. |
 | `scripts/evaluate_dppo_finetuned_safe.py` | Evaluates DPPO fine-tuned checkpoints; outputs per-episode CSVs and metadata. |
 | `scripts/evaluate_lift_pretrained.py` | **New:** evaluates pretrained diffusion EMA policies directly. |
@@ -182,31 +183,54 @@ Implement a reproducible **held-out expert-action coverage proxy** for pretraine
 | `results/figures/` | Selected comparison figures, if committed. |
 | `results/seed43_controlled_summary.csv` | Earlier five-demo controlled experiment summary, if committed. |
 | `experiments/lift_demo_ablation_seed43/` | Local ablation artifacts; **untracked by default** (do not commit wholesale). |
-| `external/dppo/` | Compatible local DPPO checkout, **not included in Git**. |
-| `data/` | Source and converted datasets, **not included in Git**. |
+| `external/dppo/` | Local checkout of pinned upstream DPPO (ignored by Git); created and patched by `scripts/setup_renku.sh`. |
+| `data/` | Downloaded source HDF5 datasets and converted task-specific data; ignored by Git. |
+| `scripts/setup_renku.sh` | Idempotent setup: clone/pin DPPO, verify/apply patch, download/checksum-verify Lift and Square MH low-dim v1.5 datasets. |
+| `patches/dppo_diffusion_forward.patch` | Tracked one-line patch for upstream `DiffusionModel.forward()` incompatibility. |
 | `README.md`, `requirements.txt`, `environment.yml`, `.gitignore` | Documentation, dependencies, ignore rules. |
 
 ## Setup and reproducibility
 
-The experiments were developed with **Python 3.9**, **MuJoCo 3.2.6**, **Robosuite 1.5.1**, **Robomimic 0.5.0**, and **PyTorch 2.8.0**, using CPU-based RenkuLab runs. A fresh clone **is not yet fully self-contained**: collaborators must supply the Robomimic dataset, compatible external DPPO checkout, prepared normalization/data files, and suitable local environment.
+The Lift experiments were developed in RenkuLab with **Python 3.9**, **MuJoCo 3.2.6**, **Robosuite 1.5.1**, **Robomimic 0.5.0**, and **PyTorch 2.8.0**. Keep the repository under `/home/renku/work/` for RenkuLab persistent storage (confirm persistence in your own session). The `data/` and `external/` directories are local and **not shared automatically by Git**.
+
+### Fresh RenkuLab setup
 
 ```bash
-# Environment and data smoke checks
-python scripts/smoke_test_robomimic_lift.py
-python scripts/test_dppo_dataset.py
-
-# Syntax checks before launching expensive work
-bash -n scripts/run_lift_demo_ablation.sh
-bash -n scripts/run_lift_pretrained_evaluations.sh
-
-# Main experimental launcher (after data and DPPO setup)
-bash scripts/run_lift_demo_ablation.sh
-
-# Supplementary direct pretrained-policy evaluations
-bash scripts/run_lift_pretrained_evaluations.sh
+# From repository root, under /home/renku/work/
+bash scripts/setup_renku.sh
 ```
 
-**Critical DPPO compatibility note:** The local `DiffusionModel.forward()` path initially forwarded an unsupported `deterministic` keyword to `p_mean_var()` during direct pretrained inference. A minimal local fix removed this unsupported keyword from the internal call. Because **`external/dppo/` is not part of this repository's tracked Git changes**, fresh checkouts may require an equivalent documented compatibility patch. Verify behavior before the full evaluations; do not silently change sampling semantics.
+The script is designed to be **safe to rerun**. It:
+
+1. Clones `https://github.com/irom-princeton/dppo.git` into `external/dppo/`, pins commit **`cc7234ad7ff39a8f32de3af903606723a16f0648`**, and applies `patches/dppo_diffusion_forward.patch` only when needed. It checks the file fingerprint and refuses unexpected modifications.
+2. Downloads **Lift and Square** Robomimic **multi-human low-dimensional v1.5** datasets from the pinned Hugging Face dataset revision **`74fa018461f479cd9fd15b924a16103012096203`**, verifies SHA-256 checksums, and stores them at `data/{lift,square}/mh/low_dim_v15.hdf5`. The script checks existing files instead of downloading them again.
+3. **Does not yet install Python packages** (Part 3 is TODO). Set up the compatible Python environment separately before running simulation or training.
+
+The patch removes an unsupported `deterministic=deterministic` keyword passed to `p_mean_var()` inside upstream `DiffusionModel.forward()`. This is necessary for direct pretrained-policy evaluation; the upstream checkout is otherwise unchanged. Keep `external/dppo/` outside Git and do not separately reapply this patch after running the setup script.
+
+For headless CPU-only RenkuLab sessions, MuJoCo may require **OSMesa** libraries. Our original session used local `.local-apt/` and `.local-mesa/` installations rather than system-wide packages. This workaround is **not installed by `setup_renku.sh`**; use it only if the session lacks working OpenGL/OSMesa dependencies.
+
+### Lift compatibility and Square adaptation
+
+The existing Lift pipeline continues to use its original defaults. For Square, pass **`--obs-dim 23 --action-dim 7`** to the conversion and policy-pretraining scripts, and choose a Square-compatible architecture. The configurable arguments include `--mlp-dims`, `--time-dim`, and `--cond-mlp-dims` for diffusion policies, plus `--hidden-dim` for ensemble members. Ensemble checkpoints now record their architecture; older Lift checkpoints without that metadata fall back to the original Lift specification.
+
+**Important:** Match the pretrained diffusion network to the **Square DPPO fine-tuning config** (`external/dppo/cfg/robomimic/finetune/<task>/ft_ppo_diffusion_mlp.yaml`, `model.actor`). Use Square-specific demonstration selection, conversion, normalization and environment metadata. **Square end-to-end training/evaluation has not yet been validated** by the completed Lift results.
+
+### Smoke checks (after installing Python dependencies)
+
+```bash
+python scripts/smoke_test_robomimic_lift.py
+python scripts/test_dppo_dataset.py
+bash -n scripts/setup_renku.sh
+bash -n scripts/run_lift_demo_ablation.sh
+bash -n scripts/run_lift_pretrained_evaluations.sh
+python -m py_compile scripts/train_dppo_bc_matched.py \
+  scripts/train_dppo_postbc_deterministic_matched.py \
+  scripts/train_postbc_ensemble_deterministic.py \
+  scripts/evaluate_lift_pretrained.py
+```
+
+Existing Lift experiment launchers (only after confirming paths and output directories): `bash scripts/run_lift_demo_ablation.sh` and `bash scripts/run_lift_pretrained_evaluations.sh`. **Do not rerun completed training into existing output directories.**
 
 **Experiment safety:** Large model weights, checkpoints, raw data, W&B local runs, and full logs should stay outside Git. Never reuse or delete an output directory with completed work; archive partial failed runs when needed. Check that dataset selection, normalization, pretrained checkpoint provenance, checkpoint timing, and evaluation seeds are recorded before comparing runs.
 
