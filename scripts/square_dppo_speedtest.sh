@@ -25,12 +25,18 @@ OUT="$ROOT/outputs/square_speedtest"
 RUN="envs${N_ENVS}_td${DENOISING_STEPS}_steps${N_STEPS}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$OUT/logs"
 
+echo "Run: $RUN  (log: outputs/square_speedtest/logs/$RUN.log)"
+# cpu.max = "<quota> <period>": the session may use quota/period CPUs ("max" = no limit). nproc counts the
+# cores the machine shows, which can be more than the session's share.
+read -r cpu_quota cpu_period < /sys/fs/cgroup/cpu.max
+if [[ "$cpu_quota" == max ]]; then cpu_share="no limit"; else cpu_share="$(( cpu_quota / cpu_period ))"; fi
+echo "Cores visible: $(nproc)  CPU share of this session: $cpu_share  memory limit: $(( $(cat /sys/fs/cgroup/memory.max) / 1024 / 1024 )) MiB"
+
 export DPPO_LOG_DIR="$OUT/dppo_log"     # DPPO's pretrained checkpoint is downloaded below this folder
 export DPPO_DATA_DIR="$OUT/dppo_data"   # DPPO's normalization file is downloaded below this folder
 export OMP_NUM_THREADS="$THREADS" MKL_NUM_THREADS="$THREADS" PYTHONUNBUFFERED=1
-
-echo "Run: $RUN  (log: outputs/square_speedtest/logs/$RUN.log)"
-echo "CPUs: $(nproc)  memory limit: $(( $(cat /sys/fs/cgroup/memory.max) / 1024 / 1024 )) MiB"
+# DPPO's packages (agent/, model/, env/, ...) are imported from its root folder (as in the Lift launchers).
+export PYTHONPATH="$ROOT/external/dppo${PYTHONPATH:+:$PYTHONPATH}"
 
 cd "$ROOT/external/dppo"
 python script/run.py \
