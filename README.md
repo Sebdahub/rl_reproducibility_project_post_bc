@@ -33,6 +33,18 @@ For Lift, policies use **19-dimensional observations**, **7-dimensional actions*
 
 The ablation used **3,000 epochs per deterministic ensemble member** (10 members per demonstration count), **α = 0.5**, and matched diffusion architecture, optimizer update budget, cosine schedule, and EMA rules for BC and POSTBC. The *number of diffusion epochs varies with dataset size* because each condition stops at 21,000 optimizer updates. Ensemble training adds computational cost not incurred by BC. Record and verify selected trajectory IDs and normalization references when reproducing the dataset.
 
+**Lift normalization reference.** All Lift runs, including every condition of the k = 1–5 ablation, use one shared normalization file, `data/dppo/robomimic/lift/normalization.npz`, passed with `--reference-stats`. It holds per-dimension observation and action minima/maxima (min-max scaling to approximately [-1, 1]) computed from the five-demonstration file `data/lift/mh/lift_5_demos.hdf5` (`demo_26`, `demo_129`, `demo_131`, `demo_195`, `demo_229`; the seed-42 selection). Reproduce it in a fresh setup with:
+
+```bash
+python scripts/convert_lift_to_dppo.py \
+  --source data/lift/mh/lift_5_demos.hdf5 \
+  --output data/dppo/robomimic/lift/train.npz \
+  --stats data/dppo/robomimic/lift/normalization.npz \
+  --num-demos 5
+```
+
+This command overwrites both `train.npz` and `normalization.npz`; do not run it inside an existing experiment directory. Consequence for the ablation: for k < 5, the statistics come from the five-demonstration set, not from the k demonstrations actually used for training, so those training sets may not span the full [-1, 1] range. **Square** uses one fixed reference computed from its 30 selected demonstrations (`data/dppo/robomimic/square_30demos_seed42/normalization.npz`), shared by BC, σ-BC and POSTBC.
+
 ## Results — Robomimic Lift
 
 ### Completed: demonstration-count ablation (seed 43)
@@ -245,6 +257,7 @@ Existing Lift experiment launchers (only after confirming paths and output direc
 - **No consistent superiority established:** The 1–5-demo ablation shows heterogeneous POSTBC effects. Intermediate advantages can reflect **better pretrained initialization**, not necessarily improved RL optimization efficiency.
 - **Small sample and single training seed:** 50 evaluation episodes per checkpoint do not substitute for independent training-seed replications.
 - **Non-monotonic success:** Increasing k did not always increase success; selected trajectory identity, bootstrap variability, and optimizer dynamics may matter.
+- **Shared Lift normalization:** All ablation conditions use the five-demonstration normalization reference (see *Pretraining configurations*), so for k < 5 the normalization is not fitted to the training subset itself.
 - **Ensemble size and compute:** The new ablation used 10 members versus 100 in the earlier controlled study; these experiments differ in cost and method configuration.
 - **Coverage interpretation:** The planned nearest-sample metric is a **proxy**, not a direct verification of theoretical coverage.
 - **Task comparability:** Square or Can would change multiple factors beyond task difficulty, so cross-task comparisons need independent controls.
