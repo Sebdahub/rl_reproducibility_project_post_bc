@@ -51,3 +51,6 @@ scripts/*.preflight_backup
 *.interrupted.*
 .DS_Store
 .ipynb_checkpoints/
+
+# Local Claude Code context (personal, not shared)
+CLAUDE.md
