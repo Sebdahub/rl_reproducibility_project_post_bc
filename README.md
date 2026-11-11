@@ -1,39 +1,82 @@
-
 # Deterministic POSTBC — Robomimic Manipulation
 
-University of Zurich (UZH) · Reinforcement Learning research project · HS 2026
+University of Zurich (UZH) · Reinforcement Learning Research Project · HS 2026
 
-We investigate **when, why, and at what computational cost Posterior Behavioral Cloning (POSTBC)** provides a better initialization for reinforcement-learning (RL) fine-tuning than standard **Behavioral Cloning (BC)**. Our current approach uses a **deterministic ensemble** to estimate state-dependent expert-action uncertainty, trains a conditional diffusion policy with uncertainty-derived action perturbations, and fine-tunes with **Diffusion Policy Policy Optimization (DPPO)**.
+**Last updated: Tuesday, 10 November 2026 — Supervisor meeting**
+
+We investigate **when, why, and at what computational cost Posterior Behavioral Cloning (POSTBC)** provides a better initialization for reinforcement-learning (RL) fine-tuning than standard **Behavioral Cloning (BC)**.
+
+Our implementation uses a **deterministic ensemble** to estimate state-dependent expert-action uncertainty, trains conditional diffusion policies with uncertainty-derived action perturbations, and fine-tunes them using **Diffusion Policy Policy Optimization (DPPO)**.
 
 - [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
-- **Completed benchmark:** state-based Robomimic **Lift**, including a controlled five-demonstration experiment and a **1–5 expert-demonstration ablation**.
-- **Next priorities (supervisor feedback):** fixed-noise **σ-BC** baseline; **action-coverage** analysis; **Square** task feasibility and pilot experiments, subject to compute and potentially GPU access.
-- **Reproducible setup:** `bash scripts/setup_renku.sh` pins upstream DPPO, applies our tracked patch, downloads checksum-verified Lift and Square datasets, and installs the pinned Python packages (`requirements-renku.txt`) into the active Python 3.9 virtual environment.
-- **Weights & Biases:** [postbc-robomimic-lift project](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift). The seed-43 training runs and, where uploaded, analysis runs/interactive plots are under this project. Local episode-level CSVs remain the authoritative evaluation artifacts.
+- **Completed:** Robomimic Lift controlled five-demonstration comparison and k=1–5 demonstration-count ablation (BC vs POSTBC, seed 43).
+- **In progress:** Fixed-noise σ-BC baseline for k=1–5.
+- **Updated priorities (supervisor meeting, 10 November):** Quantify experimental noise, repeat the Lift ablation with two additional independent seeds, implement action coverage, and analyze POSTBC suboptimality.
+- **GPU access:** Expected soon. Adapt and validate the training/evaluation pipeline for GPU execution before launching additional large experiments.
+- **Parallel experiment:** Evaluate BC vs POSTBC on Robomimic Square using GPU resources.
+- **Weights & Biases:** [POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift).
+- **Reproducible RenkuLab setup:** `bash scripts/setup_renku.sh`.
 
 ## Method
 
-We compare policies trained from **the same selected expert demonstrations** within each condition:
+We compare three diffusion-policy pretraining approaches using the same expert demonstrations, normalization and matched training budgets.
 
-1. **BC:** Fit a conditional diffusion policy directly to expert observation–action chunks.
-2. **Deterministic POSTBC:** Train bootstrapped deterministic MLP action predictors; estimate state-dependent action covariance from ensemble prediction disagreement; perturb expert actions with covariance-derived Gaussian noise (**α = 0.5**); then fit an otherwise matched diffusion policy.
-3. **DPPO fine-tuning:** Initialize separate online RL runs from the pretrained policies and compare success as a function of environment interactions.
-4. **Planned σ-BC baseline:** Add *fixed, state-independent* Gaussian noise to expert actions before diffusion pretraining, to test whether expensive ensemble-derived covariance offers any benefit over simple noise.
+1. **BC:** Train a conditional diffusion policy directly on expert observation–action chunks.
+2. **Deterministic POSTBC:** Train bootstrapped deterministic action-prediction MLPs, estimate state-dependent covariance from ensemble disagreement, perturb expert actions using covariance-derived Gaussian noise (Lift: α = 0.5), then train a matched diffusion policy.
+3. **σ-BC:** Add fixed, state-independent Gaussian noise to normalized expert actions before diffusion pretraining (Lift: σ = 0.1).
 
-This deterministic ensemble is an **investigated implementation variant**, **not** an architecture-exact reproduction of the POSTBC paper's Gaussian-ensemble posterior.
+All three methods use a **diffusion denoising MSE objective**. The distinction is the distribution of training action targets. The deterministic ensemble itself is trained using supervised action-prediction MSE.
 
-For Lift, policies use **19-dimensional observations**, **7-dimensional actions**, **4-action chunks**, a diffusion MLP with **three 512-unit hidden layers**, and **100 denoising steps**. DPPO uses **20 parallel environments**, **10 optimized denoising steps**, **100 iterations**, and approximately **2.4 million environment transitions per run**. The updated pretraining scripts retain Lift defaults but accept task-specific dimensions and model architectures for Square (23-dimensional observations, 7-dimensional actions).
+After pretraining, policies are fine-tuned with **DPPO**, using a PPO-style clipped policy objective and critic value loss.
+
+Our deterministic-ensemble POSTBC is an **investigated implementation variant**, not an architecture-exact reproduction of the original paper's Gaussian-ensemble posterior.
+
+### Lift configuration
+
+| Parameter | Value |
+|---|---|
+| Environment | Robomimic Lift |
+| Observations | 19 dimensions |
+| Actions | 7 dimensions |
+| Action chunk horizon | 4 |
+| Diffusion architecture | MLP, 3 × 512 hidden units |
+| Denoising steps | 100 |
+| Diffusion optimizer updates | 21,000 per policy |
+| DPPO environments | 20 |
+| Fine-tuned denoising steps | 10 |
+| DPPO iterations | 100 |
+| Environment transitions | Approximately 2.4M per run |
+| Evaluation | 50 episodes per checkpoint |
+| Evaluation checkpoints | 0, 25, 50, 75, 99 |
 
 ### Pretraining configurations
 
 | Experiment | Demonstrations | Ensemble size | Diffusion optimization | Evaluation |
 |---|---|---:|---|---|
-| Earlier controlled seed-43 comparison | 5 | 100 | 3,000 epochs / 21,000 updates per policy | 200 episodes/checkpoint |
-| **Completed demonstration-count ablation (seed 43)** | **1, 2, 3, 4, 5 (nested)** | **10** | **21,000 updates per policy** | **50 episodes/checkpoint**, seeds 42–91 |
+| Earlier controlled seed-43 comparison | 5 | 100 | 3,000 epochs / 21,000 updates | 200 episodes/checkpoint |
+| Completed k-ablation (seed 43) | 1, 2, 3, 4, 5 (nested) | 10 | 21,000 updates per policy | 50 episodes/checkpoint |
+| σ-BC k-ablation | 1, 2, 3, 4, 5 | Not applicable | 21,000 updates per policy | 50 episodes/checkpoint |
+| Planned multi-seed Lift replication | 1, 2, 3, 4, 5 | 10 | Same matched budget | Same evaluation protocol |
 
-The ablation used **3,000 epochs per deterministic ensemble member** (10 members per demonstration count), **α = 0.5**, and matched diffusion architecture, optimizer update budget, cosine schedule, and EMA rules for BC and POSTBC. The *number of diffusion epochs varies with dataset size* because each condition stops at 21,000 optimizer updates. Ensemble training adds computational cost not incurred by BC. Record and verify selected trajectory IDs and normalization references when reproducing the dataset.
+The original k-ablation uses 3,000 epochs per deterministic ensemble member, α = 0.5, and matched diffusion architecture, optimizer budgets, learning-rate schedules and EMA rules.
 
-**Lift normalization reference.** All Lift runs, including every condition of the k = 1–5 ablation, use one shared normalization file, `data/dppo/robomimic/lift/normalization.npz`, passed with `--reference-stats`. It holds per-dimension observation and action minima/maxima (min-max scaling to approximately [-1, 1]) computed from the five-demonstration file `data/lift/mh/lift_5_demos.hdf5` (`demo_26`, `demo_129`, `demo_131`, `demo_195`, `demo_229`; the seed-42 selection). Reproduce it in a fresh setup with:
+Diffusion epochs vary with dataset size because each condition stops at 21,000 optimizer updates.
+
+### Lift normalization reference
+
+All Lift k=1–5 ablation conditions use a shared normalization reference:
+
+`data/dppo/robomimic/lift/normalization.npz`
+
+This contains per-dimension observation and action minima/maxima, computed from:
+
+`data/lift/mh/lift_5_demos.hdf5`
+
+Using demonstrations:
+
+`demo_26`, `demo_129`, `demo_131`, `demo_195`, `demo_229`.
+
+The converter uses min-max normalization to approximately [-1, 1].
 
 ```bash
 python scripts/convert_lift_to_dppo.py \
@@ -43,17 +86,37 @@ python scripts/convert_lift_to_dppo.py \
   --num-demos 5
 ```
 
-This command overwrites both `train.npz` and `normalization.npz`; do not run it inside an existing experiment directory. Consequence for the ablation: for k < 5, the statistics come from the five-demonstration set, not from the k demonstrations actually used for training, so those training sets may not span the full [-1, 1] range. **Square** uses one fixed reference computed from its 30 selected demonstrations (`data/dppo/robomimic/square_30demos_seed42/normalization.npz`), shared by BC, σ-BC and POSTBC.
+**Caution:** This command writes both output files; use it only in a fresh setup or with new output paths.
+
+For k less than 5, the normalization reference is not fitted exclusively to the training subset. This should be documented when interpreting the results.
+
+For the additional training seeds, keep normalization consistent within comparisons and record exactly which demonstration-selection and normalization seeds are used.
+
+Square uses its own task-specific reference, currently prepared from 30 selected demonstrations:
+
+`data/dppo/robomimic/square_30demos_seed42/normalization.npz`
+
+---
 
 ## Results — Robomimic Lift
 
-### Completed: demonstration-count ablation (seed 43)
+### Completed demonstration-count ablation (seed 43)
 
-For each number of expert demonstrations (k = 1–5), both BC and deterministic POSTBC were pretrained, fine-tuned separately with DPPO, and evaluated on **50 episodes at checkpoints 0, 25, 50, 75, and 99**. All **50 checkpoint evaluations** completed. The **10 pretrained-policy evaluations** were also completed separately; their success rates matched checkpoint 0 for all 10 conditions.
+For each k=1–5, BC and deterministic POSTBC were pretrained and fine-tuned independently with DPPO.
+
+We completed:
+
+- 10 diffusion-policy pretrainings.
+- 5 deterministic ensembles.
+- 10 DPPO fine-tuning runs.
+- 50 checkpoint evaluations.
+- 10 separate pretrained-policy evaluations.
+
+Each checkpoint was evaluated over 50 episodes using seeds 42–91.
 
 **Success rate (%) by checkpoint:**
 
-| Demos | Method | CP0 | CP25 | CP50 | CP75 | CP99 | Mean of five checkpoints |
+| Demos | Method | CP0 | CP25 | CP50 | CP75 | CP99 | Mean |
 |---:|---|---:|---:|---:|---:|---:|---:|
 | 1 | BC | 26 | 42 | 72 | 80 | 92 | 62.4 |
 | 1 | POSTBC | 26 | 50 | 54 | 70 | 78 | 55.6 |
@@ -66,34 +129,58 @@ For each number of expert demonstrations (k = 1–5), both BC and deterministic 
 | 5 | BC | 54 | 68 | 76 | 96 | 98 | 78.4 |
 | 5 | POSTBC | 40 | 68 | 74 | 84 | 92 | 71.6 |
 
-The corresponding environment-interaction counts are approximately **24,000**, **624,000**, **1,224,000**, **1,824,000**, and **2,400,000** for checkpoints 0, 25, 50, 75, and 99, respectively. The pretrained baseline corresponds to **0 RL interactions**; checkpoint-0 save timing should be audited before describing it as literally zero-update.
+The corresponding environment-interaction counts are approximately 24k, 624k, 1.224M, 1.824M and 2.4M.
 
-**Pretrained success (%):**
+Pretrained evaluations correspond to zero RL interactions; checkpoint 0 may already include the first DPPO iteration.
+
+### Pretrained success
 
 | Demos | BC | POSTBC | POSTBC − BC |
 |---:|---:|---:|---:|
-| 1 | 26 | 26 | 0 pp |
-| 2 | 46 | 68 | +22 pp |
-| 3 | 56 | 64 | +8 pp |
-| 4 | 68 | 78 | +10 pp |
-| 5 | 54 | 40 | −14 pp |
+| 1 | 26% | 26% | 0 pp |
+| 2 | 46% | 68% | +22 pp |
+| 3 | 56% | 64% | +8 pp |
+| 4 | 68% | 78% | +10 pp |
+| 5 | 54% | 40% | −14 pp |
 
-**Interpretation:** POSTBC yields a stronger pretrained policy at k=2–4 and has higher intermediate checkpoint performance in some settings, particularly k=2–3. However, it **does not consistently outperform BC**, and the final success rates are similar or worse in most conditions. The average success over the five recorded checkpoints is **73.0% for BC** and **74.8% for POSTBC** across k=1–5 (**+1.8 percentage points**, an unweighted descriptive average, *not* a statistical significance result). Initial policy quality explains part of the apparent early advantage; the data do not establish an RL sample-efficiency benefit independent of initialization. One training seed and only 50 evaluation episodes per checkpoint limit inference.
+### Current interpretation
 
-**Where to view results:** [W&B project — `postbc-robomimic-lift`](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift). Look for the demonstration-count ablation fine-tuning runs and analysis runs named **`demo-count-ablation-seed43-analysis`** or **`lift-demo-ablation-pretrained-and-dppo-analysis`**, *if these analysis uploads were executed*. These contain or are intended to contain comparisons and learning curves. The source results are stored locally under:
+POSTBC produces stronger pretrained policies for k=2–4 but does not consistently outperform BC after RL fine-tuning.
+
+The average success across the five recorded checkpoints and all k conditions is:
+
+- **BC:** 73.0%.
+- **POSTBC:** 74.8%.
+- **Difference:** +1.8 percentage points for POSTBC.
+
+This is a descriptive comparison, not a statistically significant result or a formal learning-curve AUC.
+
+Several settings reach 96–98% final success, indicating potential saturation of Lift.
+
+The results suggest that POSTBC can sometimes improve initialization, but **we cannot yet establish whether its observed advantages represent genuine effects or experimental variability**.
+
+This uncertainty is the main motivation for the updated research plan following the 10 November supervisor meeting.
+
+### Results and artifacts
+
+[Weights & Biases — POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift)
+
+Local results:
 
 - `experiments/lift_demo_ablation_seed43/k{k}/evaluation/{bc,postbc}/state_{0,25,50,75,99}/evaluation_50episodes.csv`
 - `experiments/lift_demo_ablation_seed43/pretrained_evaluation/k{k}/{bc,postbc}/evaluation_50episodes.csv`
 
-These experiment directories, checkpoints, logs, raw datasets, and local W&B files are **not automatically tracked in Git**. To publish reproducible lightweight results, export a curated CSV summary or selected episode-level evaluation CSVs without committing entire runtime directories.
+Analysis runs may appear under `demo-count-ablation-seed43-analysis` or `lift-demo-ablation-pretrained-and-dppo-analysis`, if uploaded. Verify W&B plot availability before referencing specific charts.
 
-### Earlier controlled seed-43 experiment (five demonstrations)
+Experiment directories, checkpoints and raw datasets are not tracked in Git.
 
-This **separate experiment used a 100-member ensemble and 200 evaluation episodes per checkpoint**; it must not be pooled with the 10-member/50-episode demonstration-count ablation as if configurations were identical.
+### Earlier controlled seed-43 experiment
+
+The earlier experiment used five demonstrations, a 100-member ensemble and 200 evaluation episodes per checkpoint.
 
 ![BC vs deterministic POSTBC across seed-42 and seed-43 experiments](results/figures/seed42_seed43_bc_vs_postbc.png)
 
-| Environment transitions | BC success | Deterministic POSTBC success | POSTBC − BC |
+| Environment transitions | BC | POSTBC | Difference |
 |---:|---:|---:|---:|
 | 24,000 | 53.0% | 42.5% | −10.5 pp |
 | 624,000 | 67.5% | 66.0% | −1.5 pp |
@@ -101,164 +188,371 @@ This **separate experiment used a 100-member ensemble and 200 evaluation episode
 | 1,824,000 | 93.0% | 95.0% | +2.0 pp |
 | 2,400,000 | 95.5% | 95.5% | 0.0 pp |
 
-Full summary: [`results/seed43_controlled_summary.csv`](results/seed43_controlled_summary.csv), if retained in the repository. The exploratory seed-42 run used different pretraining schedules and is **not an equivalent independent replicate**.
+This is a separate configuration and should not be pooled with the 10-member ablation as though it were an identical replicate.
 
-### Historical context
+Historical results are documented in `results/postbc_lift_pretraining.md`, where retained.
 
-Earlier exploration included a 100-member Gaussian ensemble and BC-only tests of demonstration selection and normalization. Those results are not matched deterministic-POSTBC comparisons. Historical details, where retained, are in [`results/postbc_lift_pretraining.md`](results/postbc_lift_pretraining.md).
+---
 
-## Next experiments — supervisor-feedback roadmap
+## Research roadmap — Supervisor meeting, Tuesday 10 November 2026
 
-The priorities below reflect Antoine's revised feedback: test whether **state-dependent posterior noise contributes beyond simple noise**, whether a measurable **action-coverage proxy** helps explain performance, and whether additional task difficulty reveals differences hidden by Lift saturation.
+**Supervisor direction:** Once GPU resources become available, prioritize establishing whether POSTBC provides a reliable and explainable advantage over BC. Our current single-seed results are insufficient for a strong conclusion.
 
-### 1. Demonstration-count ablation — **completed**
+The central next steps are:
 
-- [x] Prepare nested Lift datasets with **k = 1, 2, 3, 4, 5** demonstrations.
-- [x] Train matched BC and POSTBC diffusion policies (21,000 updates) with a **10-member** deterministic POSTBC ensemble per k.
-- [x] Run 100 DPPO fine-tuning iterations per method and k and evaluate all five checkpoints (50 episodes each).
-- [x] Evaluate all 10 pretrained diffusion policies as a supplementary check.
-- [ ] Curate compact result summaries/figures for GitHub and verify W&B analysis uploads and plot links.
-- [ ] Quantify **trapezoidal AUC** over the measured environment-step range, **time-to-prespecified success threshold** where reached, and uncertainty/sensitivity; do not infer behavior between checkpoints or treat evaluation episodes as independent training seeds.
+### 1. Quantify experimental noise and variability — High priority
 
-### 2. Fixed-noise σ-BC baseline — **planned; next controlled comparison**
+Investigate how much of the observed BC/POSTBC performance differences can be explained by randomness.
 
-Implement a matched diffusion BC baseline with **fixed, state-independent Gaussian action noise**:
+The k=1 learning curve is a useful starting point because both methods had identical pretrained success (26%), but their subsequent DPPO learning curves differed substantially.
+
+Planned analysis:
+
+- Examine checkpoint-to-checkpoint fluctuations and non-monotonic learning curves.
+- Distinguish **evaluation noise** (finite evaluation episodes) from **training variability** (random initialization, demonstrations, diffusion sampling and RL interactions).
+- Estimate uncertainty in success rates using the existing per-episode evaluation results.
+- Examine paired differences using common evaluation seeds.
+- Measure sensitivity to training seeds and demonstration selection.
+- Avoid interpreting individual checkpoint crossings as evidence of consistent superiority.
+
+The k=1 curve can motivate the analysis, but **one run cannot quantify between-training-seed variance**. Independent repetitions are necessary.
+
+**Deliverable:** A defensible uncertainty analysis explaining how much confidence we should place in the current performance differences.
+
+### 2. Repeat the Lift k=1–5 ablation with two additional seeds — High priority
+
+The supervisor recommended **two additional independent training seeds**, ideally on GPU.
+
+Together with our completed seed-43 experiment, this would produce three training seeds for the Lift BC/POSTBC comparison.
+
+Planned configuration:
+
+- Repeat k=1, 2, 3, 4 and 5.
+- Train BC and deterministic POSTBC for every k.
+- Maintain the existing 10-member ensemble configuration.
+- Preserve the matched 21,000-update diffusion budget.
+- Use the same DPPO architecture, environment-transition budget and evaluation protocol.
+- Use two additional, explicitly recorded training seeds.
+- Keep BC and POSTBC paired within each seed.
+- Record demonstration-selection seeds separately from training seeds.
+- Store outputs in new seed-specific directories without overwriting existing experiments.
+
+If demonstration subsets change between seeds, report this explicitly because the results then reflect both optimization randomness and demonstration-selection variability.
+
+**GPU adaptation required:**
+
+- Make training device selection configurable (`cpu`/`cuda`).
+- Update BC, POSTBC ensemble and diffusion-pretraining scripts.
+- Update DPPO fine-tuning and evaluation launchers.
+- Verify checkpoint loading across CPU/GPU.
+- Check GPU memory usage, environment simulation throughput and numerical reproducibility.
+- Smoke-test the full pipeline before expensive runs.
+- Keep architectural and experimental hyperparameters matched to the CPU runs.
+
+The goal is to **compare mean learning curves and uncertainty across independent seeds**, rather than relying on individual seed-43 outcomes.
+
+The additional experiments should be interpreted alongside the existing run, with any hardware-related differences documented.
+
+### 3. Action-coverage metric — High priority
+
+Implement the held-out expert-action coverage proxy discussed in the previous supervisor meeting.
+
+For each held-out expert observation \(s\), sample \(N\) action chunks from the pretrained policy and measure the distance to the corresponding expert action chunk \(a^*\):
 
 \[
-\tilde a = a_{\mathrm{expert}} + \sigma\varepsilon, \qquad \varepsilon \sim \mathcal N(0,I).
+d_N(s,a^*)=
+\min_{j=1,\ldots,N}
+\|\hat a_j(s)-a^*\|_2
 \]
 
-- Use the **same demonstrations, action normalization, diffusion architecture, 21,000 optimizer updates, EMA/scheduler configuration, DPPO budget, and evaluation seeds** as BC and POSTBC.
-- Choose **σ in normalized action units**, from a declared pilot or small transparent grid; **do not tune σ using the final test episodes**.
-- Start with a controlled **five-demonstration Lift comparison**: **BC vs σ-BC vs deterministic POSTBC**. Examine pretrained success, checkpoint learning curves, AUC, final success, and compute cost.
-- If useful, extend σ-BC to the demonstration-count settings or other tasks. Distinguish meaningful benefits of **state-dependent covariance** from benefits of adding noise in general.
+The metric is computed in normalized action space.
 
-### 3. Harder manipulation task: Square — **conditional / planned**
+Planned controls:
 
-**Responsible:** Sebastian (branch `square_task`), including the GPU access request.
+1. Reserve held-out expert trajectories excluded from policy pretraining and ensemble fitting.
+2. Use the same observations and fixed number of generated samples for all policies.
+3. Record sampling seeds and normalization statistics.
+4. Aggregate mean, median and distribution of nearest-action distances.
+5. Add an action-diversity diagnostic.
+6. Compare coverage with pretrained success, DPPO AUC, final success and training-seed variability.
 
-- Assess feasibility of **Robomimic Square**, a more precision-sensitive manipulation setting, using compatible low-dimensional observations, demonstration datasets, normalization, and DPPO configuration. **Can** remains an alternative if Square setup or compute is prohibitive.
-- Select a **fixed, documented expert-demonstration count** for fair three-way comparison; do not assume the Lift count transfers directly without checking task-specific data and difficulty.
-- Begin with environment/dataset smoke tests and a short training/evaluation pilot. Proceed with full BC/σ-BC/POSTBC comparisons **only if the Lift evidence and feasibility justify the expense**.
-- **Investigate/request GPU access** (e.g., suitable RenkuLab allocation or other university compute) to accelerate the harder task. The current pipeline is CPU-oriented; GPU access is a **request, not yet secured**. Record any changed hardware, wall-clock and software configurations.
+**Objective:** Determine whether posterior-based action perturbations improve action coverage and whether improved coverage predicts downstream RL performance.
 
-### 4. Action-coverage metric and analysis — **planned; high priority**
+This is an empirical proxy, not a direct verification of theoretical action coverage.
 
-Implement a reproducible **held-out expert-action coverage proxy** for pretrained BC, σ-BC, and POSTBC:
+### 4. Analyze performance against POSTBC suboptimality — High priority
 
-1. Reserve **held-out expert trajectories** that are excluded from policy pretraining and (preferably) ensemble fitting; prevent train/test leakage.
-2. For each held-out state, sample a **fixed number N of action chunks** from each pretrained diffusion policy, using common sampling settings and recorded RNG seeds.
-3. In **normalized action space**, compute the Euclidean distance between the expert action chunk and the **closest policy-generated chunk**:
+Following the 10 November meeting, we will investigate **POSTBC suboptimality as an explanatory variable and plot it on the x-axis**.
 
-   \[
-   d_N(s,a^*) = \min_{j=1,\ldots,N}\left\|\hat a_j(s)-a^*\right\|_2.
-   \]
+The intention is to study whether POSTBC's effectiveness depends on how suboptimal its pretrained policy is before RL fine-tuning.
 
-4. Aggregate distances across held-out states and trajectories (mean, median, distribution and confidence/variability summaries). **Smaller distances indicate better local coverage** under this proxy, not proof of the paper's theoretical coverage condition.
-5. Add a **sample-diversity** diagnostic and relate coverage to **pretrained success**, **demonstration count**, **DPPO AUC/time-to-threshold**, and **final success**. State explicitly if the proxy fails to predict subsequent RL outcomes.
+A possible empirical proxy, when a binary success objective and an optimal success rate of 100% are assumed, is:
 
-**Controls:** fix `N`, policy sampling protocol, trajectory split, normalization and action-chunk dimensionality; document whether differences persist after accounting for pretrained policy quality.
+\[
+\mathrm{Suboptimality}_{\mathrm{POSTBC}}
+=
+1-J_{\mathrm{pretrained}}(\pi_{\mathrm{POSTBC}})
+\]
 
-### Additional robustness and efficiency checks
+where \(J_{\mathrm{pretrained}}\) is the pretrained success probability.
 
-- Measure ensemble pretraining time versus downstream gains; compare **10 vs 20 members** and only revisit **100 members** if informative. Distinguish ensemble training cost from diffusion and DPPO cost.
-- Repeat selected informative conditions with independent training seeds **if compute and decision-gate results justify it**; report uncertainty and avoid claims of statistical significance from a single training seed.
-- Preserve existing experiments, use isolated output directories, record manifests/configuration and never overwrite a completed checkpoint.
+This should be labeled **empirical pretrained success gap**, not theoretical optimality gap, unless an appropriate optimal-performance reference has been established.
+
+Planned plots:
+
+- **X-axis:** POSTBC pretrained suboptimality (or another precisely defined suboptimality measure).
+- **Y-axis:** POSTBC − BC performance difference, preferably DPPO AUC or another matched sample-efficiency metric.
+- Optionally, plot final-success differences and coverage measures against suboptimality.
+- Use different points for k values and training seeds.
+- Include uncertainty estimates from the additional seeds.
+
+**Research question:** Does POSTBC become more useful when the pretrained policy is more suboptimal, or when standard BC has difficulty achieving sufficient action coverage?
+
+Before implementing the analysis, agree on the exact definition of suboptimality, the performance metric on the y-axis and the role of pretrained BC quality. Otherwise, the interpretation could be ambiguous.
+
+### 5. Fixed-noise σ-BC baseline — In progress
+
+We implemented σ-BC as a matched diffusion-policy baseline with fixed, state-independent action noise:
+
+\[
+\tilde a=a_{\mathrm{expert}}+\sigma\varepsilon,
+\qquad
+\varepsilon\sim\mathcal N(0,I)
+\]
+
+For Lift, σ = 0.1 in normalized action units.
+
+Implementation:
+
+- `scripts/train_dppo_sigma_bc_matched.py`
+- `scripts/run_lift_sigma_bc_ablation.sh`
+
+Current progress:
+
+- [x] Implement σ-BC diffusion pretraining.
+- [x] Match the BC architecture, optimizer, scheduler, EMA and training budget.
+- [x] Pass dataset preflight for k=1–5.
+- [x] Complete end-to-end smoke tests for k=1, 2 and 5, including short DPPO fine-tuning and evaluation.
+- [x] Complete full k=1 diffusion pretraining (21,000 updates).
+- [ ] Confirm full k=1 DPPO completion and all evaluations.
+- [ ] Complete remaining k=2–5 σ-BC experiments.
+- [ ] Compare BC, σ-BC and POSTBC learning curves and costs.
+
+σ-BC tests whether state-dependent ensemble uncertainty provides value beyond simple Gaussian action augmentation.
+
+This remains a useful complementary comparison, but the supervisor's latest feedback makes **multi-seed reliability and action-coverage analysis the main priorities**.
+
+### 6. Square comparison on GPU — Parallel workstream
+
+**Responsible:** Sebastian, with GPU access and integration coordinated across the team.
+
+We plan to compare BC and deterministic POSTBC on Robomimic Square while the Lift replication and analysis proceed.
+
+Square requires more precise manipulation, potentially exposing differences that are hidden by Lift's high final success rates.
+
+Current implementation:
+
+- `scripts/run_square_experiment.sh` provides a resumable Square pipeline.
+- Low-dimensional Square observations have 23 dimensions; actions have 7.
+- Square-specific demonstration selection, normalization, environment metadata and network architecture are supported.
+- A small end-to-end RenkuLab smoke test has passed.
+- The existing full pipeline is CPU-oriented.
+
+The current Square launcher uses a 10-member ensemble, task-specific diffusion settings and a longer DPPO training budget than Lift.
+
+**Next steps:**
+
+- Adapt Square pretraining, DPPO fine-tuning and evaluation for GPU execution.
+- Validate the GPU setup with short smoke tests.
+- Benchmark throughput and memory consumption.
+- Run matched BC and POSTBC experiments with the same demonstrations and training budgets.
+- Evaluate success curves over environment interactions.
+- Include σ-BC later if time and compute permit.
+
+**Interpretation safeguard:** Square changes task geometry, precision requirements and demonstration distributions. It is a cross-task comparison, not a controlled manipulation of difficulty alone.
+
+GPU access is anticipated but **not yet confirmed as available**.
+
+---
+
+## Reproducibility, robustness and analysis
+
+For all new experiments:
+
+- Preserve completed checkpoints and experiment artifacts.
+- Use separate seed-specific output directories.
+- Record random seeds, demonstration IDs, normalization files, resolved Hydra configurations and hardware information.
+- Keep training and evaluation budgets matched between methods.
+- Report pretrained success, final success, trapezoidal learning-curve AUC and time-to-success thresholds where appropriate.
+- Report variability across independent training seeds, not only across evaluation episodes.
+- Record ensemble-training and DPPO computation costs.
+- Avoid tuning hyperparameters against final evaluation episodes.
+
+Our main scientific objective is to distinguish **genuine POSTBC improvements from noise, initialization effects and Lift saturation**.
+
+---
 
 ## Repository guide
 
-### Data preparation, training, and evaluation
+### Data preparation, training and evaluation
 
 | Path | Purpose |
 |---|---|
-| `scripts/select_lift_demos.py` | Selects Lift expert trajectories. |
-| `scripts/convert_lift_to_dppo.py` | Converts demonstrations into DPPO sequences and normalization artifacts; accepts `--obs-dim` (Lift 19, Square 23) and `--action-dim` (7). |
-| `scripts/train_dppo_bc_matched.py` | Matched BC diffusion pretraining; accepts `--obs-dim`, `--action-dim`, `--time-dim`, `--mlp-dims`, `--cond-mlp-dims` and validates dataset dimensions. |
-| `scripts/train_postbc_ensemble_deterministic.py` | Deterministic ensemble pretraining; configurable dimensions/width and architecture metadata saved in checkpoints. |
-| `scripts/train_dppo_postbc_deterministic_matched.py` | POSTBC diffusion pretraining with matching configurable architecture; loads and validates ensemble-member checkpoint architectures. |
-| `scripts/run_lift_demo_ablation.sh` | **New:** resumable k=1–5 ablation orchestrator: preparation, pretraining, DPPO, checkpoint evaluations. |
-| `scripts/evaluate_dppo_finetuned_safe.py` | Evaluates DPPO fine-tuned checkpoints; outputs per-episode CSVs and metadata. **Note:** before commit `cf8d9f4`, `evaluation_metadata.json` of `--method bc` evaluations recorded a fixed, wrong checkpoint path (`outputs/dppo_bc/lift_100steps/bc_ema_eval.pt`); the evaluated checkpoint was always `--checkpoint`, so success results are unaffected. For existing Lift runs, the evaluated checkpoint follows from the directory structure (e.g. `evaluation/bc/state_25` ↔ `finetuning/bc/checkpoint/state_25.pt`). Use `--method sigma_bc` for σ-BC. |
-| `scripts/run_square_experiment.sh` | Square pipeline (resumable, never overwrites finished results): data selection/conversion, 10-member ensemble, BC and POSTBC pretraining (3000 epochs, batch 256, 20 denoising steps, α = 1), checked export to DPPO, DPPO fine-tuning with 8 envs × 2500 steps per iteration (= DPPO default 50 × 400) for 141 iterations, every 10th a 200-episode evaluation round (~10M training environment steps per method). Tested end-to-end on RenkuLab with tiny settings. |
-| `scripts/summarize_dppo_eval.py` | Writes DPPO's built-in evaluation rounds (`result.pkl`) as a CSV learning curve. |
-| `scripts/evaluate_lift_pretrained.py` | **New:** evaluates pretrained diffusion EMA policies directly. |
-| `scripts/run_lift_pretrained_evaluations.sh` | **New:** launches ten pretrained evaluations. |
-| `scripts/run_seed43_reproducible.sh` | Earlier controlled seed-43 pipeline (distinct from ablation). |
-| `scripts/smoke_test_robomimic_lift.py` | Robomimic Lift environment smoke test. |
+| `scripts/select_lift_demos.py` | Selects expert Lift trajectories. |
+| `scripts/convert_lift_to_dppo.py` | Converts demonstrations into DPPO-compatible datasets; supports configurable task dimensions. |
+| `scripts/train_dppo_bc_matched.py` | BC diffusion pretraining with configurable network architecture. |
+| `scripts/train_postbc_ensemble_deterministic.py` | Deterministic ensemble pretraining; saves checkpoint architecture metadata. |
+| `scripts/train_dppo_postbc_deterministic_matched.py` | POSTBC diffusion pretraining with ensemble-derived perturbations. |
+| `scripts/train_dppo_sigma_bc_matched.py` | Fixed-Gaussian-noise BC diffusion pretraining. |
+| `scripts/run_lift_demo_ablation.sh` | Resumable original Lift k=1–5 BC/POSTBC experiment pipeline. |
+| `scripts/run_lift_sigma_bc_ablation.sh` | σ-BC k=1–5 preflight, smoke and full experiment launcher. |
+| `scripts/run_lift_sigma_bc_k5.sh` | Earlier k=5-specific σ-BC launcher. |
+| `scripts/evaluate_dppo_finetuned_safe.py` | Evaluates fine-tuned DPPO checkpoints and exports per-episode CSVs. Supports `bc`, `postbc` and `sigma_bc`. |
+| `scripts/evaluate_lift_pretrained.py` | Evaluates pretrained diffusion EMA policies. |
+| `scripts/run_lift_pretrained_evaluations.sh` | Launches pretrained Lift evaluations. |
+| `scripts/run_seed43_reproducible.sh` | Earlier controlled seed-43 comparison. |
+| `scripts/run_square_experiment.sh` | Resumable Square data preparation, BC/POSTBC pretraining, DPPO and evaluation pipeline. |
+| `scripts/summarize_dppo_eval.py` | Converts built-in DPPO evaluation rounds into CSV learning curves. |
+| `scripts/square_dppo_speedtest.sh` | Square DPPO throughput benchmark. |
+| `scripts/summarize_dppo_speedtest.py` | Summarizes simulation and training timing. |
+| `scripts/smoke_test_robomimic_lift.py` | Lift environment smoke test. |
 | `scripts/test_dppo_dataset.py` | DPPO dataset validation. |
-| `scripts/square_dppo_speedtest.sh` | Short DPPO fine-tuning run on Square (DPPO's own pretrained checkpoint) to measure environment steps per hour; settings via `N_ENVS`, `THREADS`, `DENOISING_STEPS`, `N_ITR`. Timing only, not an experiment result. |
-| `scripts/summarize_dppo_speedtest.py` | Summarizes a DPPO log: time per iteration, split into simulation and network training. |
 
-### Configuration and artifacts
+**Evaluation metadata note:** Before commit `cf8d9f4`, BC evaluations recorded an incorrect fixed checkpoint path in `evaluation_metadata.json`; the actual evaluated checkpoint was always the one passed through `--checkpoint`. The saved success results were unaffected. The metadata-writing issue has been corrected.
 
-| Path | Contents / availability |
+### Configurations and artifacts
+
+| Path | Purpose |
 |---|---|
 | `configs/lift/demo_selection.json` | Historical Lift demonstration selection. |
-| `configs/lift/env_meta_v15.json` | Lift environment metadata (identical to the `env_args` stored in the Lift MH v1.5 dataset). |
-| `configs/square/env_meta_v15.json` | Square environment metadata for Robosuite 1.5.1, taken from the `env_args` stored in the Square MH v1.5 dataset (identical to the Lift file except `env_name`). Use this instead of DPPO's `cfg/robomimic/env_meta/square.json`, which uses the Robosuite 1.4 controller format. |
+| `configs/lift/env_meta_v15.json` | Lift environment metadata. |
+| `configs/square/env_meta_v15.json` | Square environment metadata compatible with Robosuite 1.5.1. |
 | `configs/lift/bc_baseline_manifest.json` | Historical BC reference settings. |
-| `configs/finetuning/lift_cpu_20envs.yaml` | CPU-oriented reference; **resolved Hydra configs within each run are authoritative**. |
-| `results/figures/` | Selected comparison figures, if committed. |
-| `results/seed43_controlled_summary.csv` | Earlier five-demo controlled experiment summary, if committed. |
-| `experiments/lift_demo_ablation_seed43/` | Local ablation artifacts; **untracked by default** (do not commit wholesale). |
-| `external/dppo/` | Local checkout of pinned upstream DPPO (ignored by Git); created and patched by `scripts/setup_renku.sh`. |
-| `data/` | Downloaded source HDF5 datasets and converted task-specific data; ignored by Git. |
-| `scripts/setup_renku.sh` | Idempotent setup: clone/pin DPPO, verify/apply patch, download/checksum-verify Lift and Square MH low-dim v1.5 datasets, install and verify pinned Python packages. |
-| `patches/dppo_diffusion_forward.patch` | Tracked one-line patch for upstream `DiffusionModel.forward()` incompatibility. |
-| `requirements-renku.txt` | Exact Python package versions for RenkuLab (installed by `setup_renku.sh`). |
-| `README.md`, `requirements.txt`, `environment.yml`, `.gitignore` | Documentation, dependencies, ignore rules. `environment.yml` defines the RenkuLab image's base conda environment; `requirements.txt` is an older, incomplete list (use `requirements-renku.txt`). |
+| `configs/finetuning/lift_cpu_20envs.yaml` | CPU reference configuration. |
+| `experiments/lift_demo_ablation_seed43/` | Completed original Lift k-ablation artifacts. |
+| `experiments/lift_sigma_bc_seed43_sigma0p1/` | σ-BC full experiment artifacts, currently in progress. |
+| `experiments/lift_sigma_bc_smoke_seed43_sigma0p1/` | Isolated σ-BC smoke tests. |
+| `results/figures/` | Selected figures, where committed. |
+| `external/dppo/` | Local pinned upstream DPPO checkout; ignored by Git. |
+| `data/` | Source and converted datasets; ignored by Git. |
+| `scripts/setup_renku.sh` | RenkuLab setup, pinned DPPO checkout, dataset downloads and Python dependencies. |
+| `patches/dppo_diffusion_forward.patch` | Tracked upstream compatibility patch. |
+| `requirements-renku.txt` | Pinned Python package versions. |
+
+New GPU-compatible launchers and seed-specific output paths will be documented once implemented and tested.
+
+---
 
 ## Setup and reproducibility
 
-The Lift experiments were developed in RenkuLab with **Python 3.9**, **MuJoCo 3.2.6**, **Robosuite 1.5.1**, **Robomimic 0.5.0**, and **PyTorch 2.8.0**. Keep the repository under `/home/renku/work/` for RenkuLab persistent storage (confirm persistence in your own session). In our experience, **launching a new session (e.g. with a different resource class) started with an empty `/home/renku/work/`**: rerun `setup_renku.sh` and keep results you need outside the session (Git, W&B, download). The `data/` and `external/` directories are local and **not shared automatically by Git**.
+The original Lift experiments were developed on RenkuLab using:
+
+- Python 3.9.
+- MuJoCo 3.2.6.
+- Robosuite 1.5.1.
+- Robomimic 0.5.0.
+- PyTorch 2.8.0.
+- CPU-based training and evaluation.
 
 ### Fresh RenkuLab setup
 
+From the repository root:
+
 ```bash
-# From repository root, under /home/renku/work/
 bash scripts/setup_renku.sh
 ```
 
-The script is designed to be **safe to rerun**. It:
+The setup script:
 
-1. Clones `https://github.com/irom-princeton/dppo.git` into `external/dppo/`, pins commit **`cc7234ad7ff39a8f32de3af903606723a16f0648`**, and applies `patches/dppo_diffusion_forward.patch` only when needed. It checks the file fingerprint and refuses unexpected modifications.
-2. Downloads **Lift and Square** Robomimic **multi-human low-dimensional v1.5** datasets from the pinned Hugging Face dataset revision **`74fa018461f479cd9fd15b924a16103012096203`**, verifies SHA-256 checksums, and stores them at `data/{lift,square}/mh/low_dim_v15.hdf5`. The script checks existing files instead of downloading them again.
-3. Installs the exact package versions of the working Lift environment from `requirements-renku.txt` (CPU PyTorch 2.8.0, MuJoCo 3.2.6, Robosuite 1.5.1, Robomimic 0.5.0, ...) into the **active Python 3.9 virtual environment** (on RenkuLab: `/home/renku/work/.venv`), then checks for conflicts and verifies key package versions. Packages are installed with `--no-deps`, so `opencv-python-headless` replaces Robosuite's declared `opencv-python`, which needs system OpenGL libraries.
+1. Clones `https://github.com/irom-princeton/dppo.git` at pinned commit `cc7234ad7ff39a8f32de3af903606723a16f0648`.
+2. Applies and verifies `patches/dppo_diffusion_forward.patch`.
+3. Downloads checksum-verified Lift and Square Robomimic MH low-dimensional v1.5 datasets from Hugging Face revision `74fa018461f479cd9fd15b924a16103012096203`.
+4. Installs pinned Python dependencies from `requirements-renku.txt` into the active Python 3.9 virtual environment.
 
-The patch removes an unsupported `deterministic=deterministic` keyword passed to `p_mean_var()` inside upstream `DiffusionModel.forward()`. This is necessary for direct pretrained-policy evaluation; the upstream checkout is otherwise unchanged. Keep `external/dppo/` outside Git and do not separately reapply this patch after running the setup script.
+The DPPO patch removes an unsupported `deterministic` keyword passed to `p_mean_var()` during direct pretrained-policy evaluation.
 
-For headless CPU-only RenkuLab sessions, MuJoCo may require **OSMesa** libraries. Our original session used local `.local-apt/` and `.local-mesa/` installations rather than system-wide packages. This workaround is **not installed by `setup_renku.sh`**. Simulation without rendering does not need it: with the packages from `setup_renku.sh`, the Lift smoke test and DPPO Square fine-tuning ran in a session without any OpenGL libraries. It may still be needed for rendering (videos, image observations).
+Keep repositories and important files under `/home/renku/work/` where persistent storage is configured, but confirm persistence in the actual RenkuLab session. Different sessions or resource classes may not share the same workspace automatically.
 
-### Lift compatibility and Square adaptation
+For CPU headless rendering, OSMesa may be required. The historical `.local-apt/` and `.local-mesa/` workaround is not installed by the setup script; non-rendering simulation can work without it.
 
-The existing Lift pipeline continues to use its original defaults. For Square, pass **`--obs-dim 23 --action-dim 7`** to the conversion and policy-pretraining scripts, and choose a Square-compatible architecture. The configurable arguments include `--mlp-dims`, `--time-dim`, and `--cond-mlp-dims` for diffusion policies, plus `--hidden-dim` for ensemble members. Ensemble checkpoints now record their architecture; older Lift checkpoints without that metadata fall back to the original Lift specification.
+### GPU migration — Planned
 
-**Important:** Match the pretrained diffusion network to the **Square DPPO fine-tuning config** (`external/dppo/cfg/robomimic/finetune/<task>/ft_ppo_diffusion_mlp.yaml`, `model.actor`). Use Square-specific demonstration selection, conversion, normalization and environment metadata (`configs/square/env_meta_v15.json`). **Square end-to-end training/evaluation has not yet been validated** by the completed Lift results.
+The next development task is to support GPU execution while preserving the existing CPU experiment semantics.
 
-### Smoke checks (after installing Python dependencies)
+Required work:
+
+- Add configurable device selection to BC, POSTBC ensemble and diffusion trainers.
+- Use CUDA tensors and models consistently during optimization.
+- Make DPPO launchers select GPU for neural-network training while ensuring Robosuite/MuJoCo environments remain correctly configured.
+- Support CUDA checkpoint loading and CPU fallback.
+- Confirm that model architecture, EMA updates and training budgets are unchanged.
+- Validate checkpoint compatibility and reproducibility.
+- Run short end-to-end GPU smoke tests for Lift and Square.
+- Benchmark runtime before scheduling full experiments.
+
+**Do not assume `device=cuda` alone is sufficient:** Existing training scripts contain explicit CPU tensor/device choices that must also be updated.
+
+### CPU smoke checks
 
 ```bash
 python scripts/smoke_test_robomimic_lift.py
 python scripts/test_dppo_dataset.py
+
 bash -n scripts/setup_renku.sh
 bash -n scripts/run_lift_demo_ablation.sh
-bash -n scripts/run_lift_pretrained_evaluations.sh
-python -m py_compile scripts/train_dppo_bc_matched.py \
+bash -n scripts/run_lift_sigma_bc_ablation.sh
+
+python -m py_compile \
+  scripts/train_dppo_bc_matched.py \
   scripts/train_dppo_postbc_deterministic_matched.py \
   scripts/train_postbc_ensemble_deterministic.py \
-  scripts/evaluate_lift_pretrained.py
+  scripts/train_dppo_sigma_bc_matched.py
 ```
 
-Existing Lift experiment launchers (only after confirming paths and output directories): `bash scripts/run_lift_demo_ablation.sh` and `bash scripts/run_lift_pretrained_evaluations.sh`. **Do not rerun completed training into existing output directories.**
+For σ-BC:
 
-**Experiment safety:** Large model weights, checkpoints, raw data, W&B local runs, and full logs should stay outside Git. Never reuse or delete an output directory with completed work; archive partial failed runs when needed. Check that dataset selection, normalization, pretrained checkpoint provenance, checkpoint timing, and evaluation seeds are recorded before comparing runs.
+```bash
+bash scripts/run_lift_sigma_bc_ablation.sh --preflight
+bash scripts/run_lift_sigma_bc_ablation.sh --smoke --k 2
+```
+
+The k=1, k=2 and k=5 end-to-end σ-BC smoke tests have already passed in the original CPU environment.
+
+**Experiment safety:** Never rerun completed experiments into existing output directories. Keep raw datasets, checkpoints, model weights and W&B local logs outside Git. Archive incomplete runs when necessary, rather than deleting them without investigation.
+
+---
 
 ## Interpretation and limitations
 
-- **No consistent superiority established:** The 1–5-demo ablation shows heterogeneous POSTBC effects. Intermediate advantages can reflect **better pretrained initialization**, not necessarily improved RL optimization efficiency.
-- **Small sample and single training seed:** 50 evaluation episodes per checkpoint do not substitute for independent training-seed replications.
-- **Non-monotonic success:** Increasing k did not always increase success; selected trajectory identity, bootstrap variability, and optimizer dynamics may matter.
-- **Shared Lift normalization:** All ablation conditions use the five-demonstration normalization reference (see *Pretraining configurations*), so for k < 5 the normalization is not fitted to the training subset itself.
-- **Ensemble size and compute:** The new ablation used 10 members versus 100 in the earlier controlled study; these experiments differ in cost and method configuration.
-- **Coverage interpretation:** The planned nearest-sample metric is a **proxy**, not a direct verification of theoretical coverage.
-- **Task comparability:** Square or Can would change multiple factors beyond task difficulty, so cross-task comparisons need independent controls.
-- **Reproduction fidelity:** These are CPU-adapted experiments using a deterministic POSTBC variant, not a claim of exact reproduction of the source paper.
+- **Uncertain POSTBC advantage:** Current Lift results do not demonstrate consistent superiority over BC.
+- **Single training seed:** The completed k-ablation uses seed 43. Two additional independent seeds are now planned.
+- **Evaluation uncertainty:** Fifty episodes provide limited precision, particularly when method differences are small.
+- **Training variability:** Separate training seeds are needed to estimate how much of the observed variation is due to stochastic training.
+- **Lift saturation:** High final success rates may hide differences in learning efficiency.
+- **Normalization:** All Lift ablation conditions use a common five-demo reference; for k less than 5, this reference is not fitted exclusively to that training subset.
+- **Non-monotonic behavior:** Performance does not consistently improve as demonstration count increases.
+- **Ensemble cost:** POSTBC requires additional ensemble training, unlike BC or σ-BC.
+- **Coverage metric:** The proposed nearest-sample distance is an empirical proxy, not proof of theoretical action coverage.
+- **Suboptimality analysis:** A precise suboptimality definition must be agreed before interpreting relationships between initialization quality and RL performance.
+- **GPU reproducibility:** GPU execution may introduce numerical differences; these should be measured and documented.
+- **Task comparability:** Square differs from Lift along several dimensions, not just difficulty.
+- **Reproduction fidelity:** Our deterministic-ensemble implementation and CPU-adapted training are not exact reproductions of every setting in the original paper.
+
+## Updated research objective
+
+Following the **10 November 2026 supervisor meeting**, the project's immediate goal is no longer simply to obtain better POSTBC success rates.
+
+Instead, we aim to determine:
+
+**Does deterministic POSTBC provide a reproducible improvement over BC, under which demonstration and task conditions, and can that improvement be explained by pretrained suboptimality and expert-action coverage?**
+
+The next major deliverables are therefore:
+
+1. **Two additional independent seeds** for the Lift k=1–5 BC/POSTBC ablation.
+2. **A quantitative noise and uncertainty analysis** across training and evaluation.
+3. **Held-out action-coverage measurements** for pretrained policies.
+4. **Performance-versus-POSTBC-suboptimality plots**, with an explicitly defined suboptimality measure.
+5. **GPU-based BC/POSTBC comparison on Square**, running in parallel.
+6. **σ-BC comparison and computational-cost analysis** as complementary evidence.
+
+The final outcome should establish not only whether POSTBC performs better, but **whether any improvement is robust, how much it costs, and which measurable properties explain it**.
