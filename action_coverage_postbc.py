@@ -1,51 +1,115 @@
 #!/usr/bin/env python3
-"""
-Compare BC and POSTBC action coverage on held-out expert observations.
+"""Measure held-out expert-action coverage for pretrained BC and POSTBC policies.
 
-For each held-out observation, sample K action chunks from a pretrained diffusion
-policy. Measure the distance from the expert action chunk to its nearest generated
-chunk (lower = better expert-action coverage). Also measure generated-sample
-diversity (higher = more diverse samples).
+For each held-out expert observation, draw K action chunks from each policy and
+compute the nearest generated chunk's RMS distance to the expert chunk.  Actions
+are compared directly in the DPPO-normalized action space (normally [-1, 1]);
+this is the metric specified in POSTBC_Updated_Project_Scope.md.
 
-The held-out NPZ must be prepared in the same format and with the same action /
-observation normalization as the dataset used to train the policies.
+The held-out NPZ must be prepared with the SAME observation/action normalization
+as the policy's training data, but must contain trajectories excluded from
+pretraining and ensemble fitting.  The script cannot infer data leakage from an
+NPZ alone: the user must enforce and record the split.
+
+Run from any working directory; repository paths are resolved relative to this
+file.  See --help and the action-coverage section in README.md.
 """
+from __future__ import annotations
+
 import argparse
 import csv
+import hashlib
 import json
+import random
 import sys
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "external" / "dppo"))
+ROOT = Path(__file__).resolve().parent
+DPPO_ROOT = ROOT / "external" / "dppo"
+if not DPPO_ROOT.is_dir():
+    raise FileNotFoundError(
+        f"Could not find the pinned DPPO checkout at {DPPO_ROOT}. "
+        "Run `bash scripts/setup_renku.sh` first."
+    )
+sys.path.insert(0, str(DPPO_ROOT))
 
 from agent.dataset.sequence import StitchedSequenceDataset
 from model.diffusion.mlp_diffusion import DiffusionMLP
 from model.diffusion.diffusion import DiffusionModel
 
+HORIZON_STEPS = 4
+COND_STEPS = 1
 
-def load_policy(checkpoint_path, device="cpu"):
-    checkpoint_path = Path(checkpoint_path)
-    saved = torch.load(checkpoint_path, map_location=device, weights_only=False)
-    cfg = saved.get("config", {})
-    obs_dim = int(cfg.get("obs_dim", 19))
-    action_dim = int(cfg.get("action_dim", 7))
-    horizon = 4
-    denoising_steps = int(cfg.get("denoising_steps", 100))
-    mlp_dims = cfg.get("mlp_dims", [512, 512, 512])
-    time_dim = int(cfg.get("time_dim", 16))
-    cond_mlp_dims = cfg.get("cond_mlp_dims", None)
+
+def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
+    """Return a streaming SHA-256 digest without loading large files into RAM."""
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(chunk_size), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def seed_everything(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def load_policy(checkpoint_path: Path, device: torch.device):
+    """Rebuild the exact MLP diffusion architecture saved by this repository."""
+    checkpoint_path = checkpoint_path.expanduser().resolve()
+    if not checkpoint_path.is_file():
+        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
+
+    saved = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    if not isinstance(saved, dict):
+        raise ValueError(f"Unexpected checkpoint format: {checkpoint_path}")
+
+    cfg = saved.get("config") or {}
+    if not isinstance(cfg, dict):
+        raise ValueError(f"Checkpoint config is not a dictionary: {checkpoint_path}")
+
+    # These defaults mirror train_dppo_bc_matched.py and
+    # train_dppo_postbc_deterministic_matched.py.  Dimensions must be stored in
+    # the checkpoint for non-Lift policies; fail rather than silently guessing.
+    obs_dim = cfg.get("obs_dim")
+    action_dim = cfg.get("action_dim")
+    if obs_dim is None or action_dim is None:
+        raise ValueError(
+            f"{checkpoint_path} does not record obs_dim/action_dim in config. "
+            "Only checkpoints produced by this repository's matched trainers "
+            "are supported without manual metadata."
+        )
+    obs_dim, action_dim = int(obs_dim), int(action_dim)
+    horizon = int(cfg.get("horizon_steps", HORIZON_STEPS))
+    if horizon != HORIZON_STEPS:
+        raise ValueError(
+            f"Checkpoint horizon={horizon}; this repository's trainers and "
+            f"coverage dataset currently use horizon={HORIZON_STEPS}."
+        )
+
+    weights = saved.get("ema")
+    weight_source = "ema"
+    if weights is None:
+        weights = saved.get("model")
+        weight_source = "model"
+    if weights is None:
+        raise ValueError(f"{checkpoint_path} contains neither 'ema' nor 'model' weights")
 
     network = DiffusionMLP(
         action_dim=action_dim,
         horizon_steps=horizon,
         cond_dim=obs_dim,
-        time_dim=time_dim,
-        mlp_dims=mlp_dims,
-        cond_mlp_dims=cond_mlp_dims,
+        time_dim=int(cfg.get("time_dim", 16)),
+        mlp_dims=cfg.get("mlp_dims", [512, 512, 512]),
+        cond_mlp_dims=cfg.get("cond_mlp_dims"),
         residual_style=True,
     )
     model = DiffusionModel(
@@ -53,184 +117,309 @@ def load_policy(checkpoint_path, device="cpu"):
         horizon_steps=horizon,
         obs_dim=obs_dim,
         action_dim=action_dim,
-        denoising_steps=denoising_steps,
+        denoising_steps=int(cfg.get("denoising_steps", 20)),
         predict_epsilon=True,
         denoised_clip_value=1.0,
-        device=device,
+        device=str(device),
     )
-    weights = saved.get("ema", saved.get("model"))
-    if weights is None:
-        raise ValueError(f"{checkpoint_path} has neither 'ema' nor 'model' weights")
     model.load_state_dict(weights, strict=True)
+    model.to(device)
     model.eval()
-    return model, obs_dim, action_dim
+    for parameter in model.parameters():
+        parameter.requires_grad_(False)
+
+    metadata = {
+        "checkpoint": str(checkpoint_path),
+        "checkpoint_sha256": sha256_file(checkpoint_path),
+        "weight_source": weight_source,
+        "obs_dim": obs_dim,
+        "action_dim": action_dim,
+        "horizon_steps": horizon,
+        "denoising_steps": int(cfg.get("denoising_steps", 20)),
+        "config": cfg,
+    }
+    return model, metadata
 
 
-def sample_chunks(model, state, n_samples, device):
-    """Return (n_samples, horizon, action_dim) samples for one observation."""
-    condition = {"state": state.reshape(1, 1, -1).to(device)}
-    chunks = []
-    with torch.no_grad():
-        for _ in range(n_samples):
-            result = model(cond=condition)
-            chunk = result.trajectories[0].detach().cpu().numpy()
-            chunks.append(chunk)
-    return np.asarray(chunks)
+def sample_chunks(model, state: torch.Tensor, n_samples: int, device: torch.device):
+    """Return generated chunks shaped (n_samples, horizon, action_dim)."""
+    # Vectorize the K independent draws into one policy forward pass. Diffusion
+    # sampling draws independent noise for each batch member and is substantially
+    # faster than issuing K separate Python/model calls.
+    condition = {
+        "state": state.reshape(1, COND_STEPS, -1)
+        .expand(n_samples, COND_STEPS, -1)
+        .to(device)
+    }
+    with torch.inference_mode():
+        result = model(cond=condition)
+        trajectories = result.trajectories
+        chunks = trajectories.detach().to("cpu", dtype=torch.float32).numpy()
+    if chunks.ndim != 3 or chunks.shape[0] != n_samples:
+        raise RuntimeError(
+            f"Diffusion sampler returned shape {chunks.shape}; expected "
+            f"({n_samples}, {HORIZON_STEPS}, action_dim)."
+        )
+    return chunks
 
 
-def rms_distance(a, b):
-    # RMS over time and action dimensions; comparable across chunk dimensions.
-    return float(np.sqrt(np.mean((a - b) ** 2)))
+def l2_distance(a: np.ndarray, b: np.ndarray) -> float:
+    """Euclidean L2 distance between flattened action chunks."""
+    return float(np.linalg.norm(np.asarray(a, dtype=np.float64).ravel()
+                                - np.asarray(b, dtype=np.float64).ravel(), ord=2))
+
+
+def pairwise_diversity(samples: np.ndarray) -> float:
+    """Mean pairwise RMS distance; returns zero for fewer than two samples."""
+    n = len(samples)
+    if n < 2:
+        return 0.0
+    distances = [
+        l2_distance(samples[i], samples[j])
+        for i in range(n)
+        for j in range(i + 1, n)
+    ]
+    return float(np.mean(distances))
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Compare held-out expert-action coverage of BC and POSTBC."
+    )
+    parser.add_argument("--heldout-dataset", required=True, type=Path,
+                        help="Held-out DPPO-format NPZ, excluded from all policy fitting.")
+    parser.add_argument("--bc-checkpoint", required=True, type=Path)
+    parser.add_argument("--postbc-checkpoint", required=True, type=Path)
+    parser.add_argument("--normalization-stats", type=Path, default=None,
+                        help="Optional training normalization NPZ; its path and SHA-256 are recorded.")
+    parser.add_argument("--output-dir", type=Path,
+                        default=Path("results/action_coverage/lift"))
+    parser.add_argument("--n-observations", type=int, default=500)
+    parser.add_argument("--samples-per-observation", type=int, default=20)
+    parser.add_argument("--seed", type=int, default=123)
+    parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--overwrite", action="store_true",
+                        help="Allow replacing the two output files in output-dir.")
+    args = parser.parse_args()
+
+    if args.n_observations < 1:
+        parser.error("--n-observations must be >= 1")
+    if args.samples_per_observation < 2:
+        parser.error("--samples-per-observation must be >= 2")
+    if args.threads < 1:
+        parser.error("--threads must be >= 1")
+    if args.device == "cuda" and not torch.cuda.is_available():
+        parser.error("--device cuda requested, but CUDA is not available")
+    return args
 
 
 def main():
-    p = argparse.ArgumentParser()
-    p.add_argument("--heldout-dataset", required=True,
-                   help="Held-out expert NPZ, same format/normalization as training data")
-    p.add_argument("--bc-checkpoint", required=True)
-    p.add_argument("--postbc-checkpoint", required=True)
-    p.add_argument("--output-dir", default="results/action_coverage/lift")
-    p.add_argument("--n-observations", type=int, default=500)
-    p.add_argument("--samples-per-observation", type=int, default=20)
-    p.add_argument("--seed", type=int, default=123)
-    p.add_argument("--threads", type=int, default=2)
-    args = p.parse_args()
+    args = parse_args()
+    heldout_path = args.heldout_dataset.expanduser().resolve()
+    if not heldout_path.is_file():
+        raise FileNotFoundError(f"Held-out dataset not found: {heldout_path}")
 
-    if args.n_observations < 1 or args.samples_per_observation < 2:
-        p.error("n-observations must be >=1 and samples-per-observation >=2")
+    if args.device == "auto":
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    else:
+        device = torch.device(args.device)
 
+    seed_everything(args.seed)
     torch.set_num_threads(args.threads)
-    torch.manual_seed(args.seed)
-    np.random.seed(args.seed)
-    device = "cpu"
 
+    output_dir = args.output_dir.expanduser()
+    if not output_dir.is_absolute():
+        output_dir = ROOT / output_dir
+    output_dir = output_dir.resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    detail_path = output_dir / "action_coverage_per_observation.csv"
+    summary_path = output_dir / "action_coverage_summary.json"
+    if not args.overwrite and (detail_path.exists() or summary_path.exists()):
+        raise FileExistsError(
+            f"Refusing to overwrite existing results in {output_dir}. "
+            "Choose a new --output-dir or pass --overwrite."
+        )
+
+    print(f"Device: {device}", flush=True)
+    print(f"Loading held-out dataset: {heldout_path}", flush=True)
     dataset = StitchedSequenceDataset(
-        dataset_path=str(Path(args.heldout_dataset).resolve()),
-        horizon_steps=4,
-        cond_steps=1,
-        device=device,
+        dataset_path=str(heldout_path),
+        horizon_steps=HORIZON_STEPS,
+        cond_steps=COND_STEPS,
+        device="cpu",
     )
     if len(dataset) == 0:
-        raise ValueError("Held-out dataset contains no sequences")
+        raise ValueError("Held-out dataset contains no valid sequence windows.")
 
-    # Dataset windows may overlap. Use a reproducible random subset of windows.
+    bc, bc_meta = load_policy(args.bc_checkpoint, device)
+    postbc, postbc_meta = load_policy(args.postbc_checkpoint, device)
+    expected_dims = (bc_meta["obs_dim"], bc_meta["action_dim"])
+    if expected_dims != (postbc_meta["obs_dim"], postbc_meta["action_dim"]):
+        raise ValueError(
+            "BC and POSTBC dimensions differ: "
+            f"{expected_dims} vs "
+            f"{(postbc_meta['obs_dim'], postbc_meta['action_dim'])}"
+        )
+
     rng = np.random.default_rng(args.seed)
     count = min(args.n_observations, len(dataset))
     indices = rng.choice(len(dataset), size=count, replace=False)
 
-    bc, obs_dim, action_dim = load_policy(args.bc_checkpoint, device)
-    postbc, post_obs_dim, post_action_dim = load_policy(args.postbc_checkpoint, device)
-    if (obs_dim, action_dim) != (post_obs_dim, post_action_dim):
-        raise ValueError("BC and POSTBC checkpoint dimensions do not match")
+    states, expert_chunks = [], []
+    for index in indices:
+        item = dataset[int(index)]
+        state = item.conditions["state"].detach().cpu().numpy().reshape(-1)
+        expert = item.actions.detach().cpu().numpy()
+        states.append(state)
+        expert_chunks.append(expert)
+    states = np.asarray(states, dtype=np.float32)
+    expert_chunks = np.asarray(expert_chunks, dtype=np.float32)
 
-    # Estimate per-action scaling from held-out expert chunks. This avoids joints
-    # with larger numerical ranges dominating the distance. Floor prevents division
-    # by zero for nearly constant action dimensions.
-    expert_chunks, states = [], []
-    for idx in indices:
-        item = dataset[int(idx)]
-        states.append(item.conditions["state"].reshape(-1).cpu().numpy())
-        expert_chunks.append(item.actions.cpu().numpy())
-    expert_chunks = np.asarray(expert_chunks)
-    states = np.asarray(states)
-
-    if states.shape[1] != obs_dim or expert_chunks.shape[1:] != (4, action_dim):
+    obs_dim, action_dim = expected_dims
+    expected_action_shape = (HORIZON_STEPS, action_dim)
+    if states.shape != (count, obs_dim):
         raise ValueError(
-            f"Unexpected held-out shapes: states={states.shape}, "
-            f"expert_chunks={expert_chunks.shape}; expected (*,{obs_dim}) and (*,4,{action_dim})"
+            f"Unexpected state shape {states.shape}; expected {(count, obs_dim)}. "
+            "Check task and observation normalization."
         )
+    if expert_chunks.shape != (count, *expected_action_shape):
+        raise ValueError(
+            f"Unexpected expert action shape {expert_chunks.shape}; expected "
+            f"{(count, *expected_action_shape)}. Check action horizon/dimensions."
+        )
+    if not np.isfinite(states).all() or not np.isfinite(expert_chunks).all():
+        raise ValueError("Held-out dataset contains NaN or infinite values.")
 
-    action_scale = expert_chunks.reshape(-1, action_dim).std(axis=0)
-    action_scale = np.maximum(action_scale, 1e-3)
-
-    output_dir = Path(args.output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    detail_path = output_dir / "action_coverage_per_observation.csv"
-    summary_path = output_dir / "action_coverage_summary.json"
-    if detail_path.exists() or summary_path.exists():
-        raise FileExistsError(f"Refusing to overwrite results in {output_dir}")
-
-    rows = []
-    method_metrics = {"bc": [], "postbc": []}
+    # The project scope defines distance in normalized action space. The
+    # converter maps actions to [-1, 1], so do NOT re-standardize by held-out
+    # standard deviations: that would define a different, split-dependent metric.
+    rows: list[dict[str, Any]] = []
+    per_method: dict[str, list[dict[str, float]]] = {"bc": [], "postbc": []}
 
     for obs_i, (state_np, expert) in enumerate(zip(states, expert_chunks)):
         state = torch.as_tensor(state_np, dtype=torch.float32)
-        expert_scaled = expert / action_scale[None, :]
+        observation_seed = args.seed + 10_000 + obs_i
+        observation_metrics = {}
 
+        # Reset to the same sampling seed before each policy. This pairs the
+        # diffusion initial-noise draws as far as the shared sampler permits.
         for method, policy in (("bc", bc), ("postbc", postbc)):
+            seed_everything(observation_seed)
             generated = sample_chunks(
                 policy, state, args.samples_per_observation, device
             )
-            generated_scaled = generated / action_scale[None, None, :]
+            if generated.shape != (
+                args.samples_per_observation, HORIZON_STEPS, action_dim
+            ):
+                raise RuntimeError(
+                    f"{method} generated unexpected shape {generated.shape}"
+                )
+            if not np.isfinite(generated).all():
+                raise RuntimeError(f"{method} generated NaN or infinite actions")
 
-            distances = np.asarray([
-                rms_distance(expert_scaled, sample)
-                for sample in generated_scaled
-            ])
+            distances = np.asarray(
+                [l2_distance(expert, sample) for sample in generated],
+                dtype=np.float64,
+            )
             nearest = float(distances.min())
+            diversity = pairwise_diversity(generated)
+            metrics = {
+                "nearest_expert_chunk_distance": nearest,
+                "mean_sample_to_expert_distance": float(distances.mean()),
+                "median_sample_to_expert_distance": float(np.median(distances)),
+                "sample_diversity": diversity,
+            }
+            per_method[method].append(metrics)
+            observation_metrics[method] = metrics
 
-            # Pairwise sample diversity; excludes self-comparisons.
-            pairwise = []
-            for i in range(len(generated_scaled)):
-                for j in range(i + 1, len(generated_scaled)):
-                    pairwise.append(
-                        rms_distance(generated_scaled[i], generated_scaled[j])
-                    )
-            diversity = float(np.mean(pairwise))
-
-            method_metrics[method].append((nearest, diversity))
             rows.append({
                 "observation_index": obs_i,
                 "dataset_window_index": int(indices[obs_i]),
+                "observation_seed": observation_seed,
                 "method": method,
-                "nearest_expert_chunk_distance": nearest,
-                "mean_sample_diversity": diversity,
-                "mean_sample_to_expert_distance": float(distances.mean()),
+                **metrics,
             })
 
         if (obs_i + 1) % 25 == 0 or obs_i + 1 == count:
-            print(f"Processed {obs_i + 1}/{count} held-out observations", flush=True)
+            print(f"Processed {obs_i + 1}/{count} observations", flush=True)
 
-    with detail_path.open("w", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+    with detail_path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(rows[0].keys()))
         writer.writeheader()
         writer.writerows(rows)
 
+    normalization_meta = None
+    if args.normalization_stats is not None:
+        stats_path = args.normalization_stats.expanduser().resolve()
+        if not stats_path.is_file():
+            raise FileNotFoundError(f"Normalization stats not found: {stats_path}")
+        normalization_meta = {
+            "path": str(stats_path),
+            "sha256": sha256_file(stats_path),
+        }
+
     summary = {
-        "heldout_dataset": str(Path(args.heldout_dataset).resolve()),
-        "bc_checkpoint": str(Path(args.bc_checkpoint).resolve()),
-        "postbc_checkpoint": str(Path(args.postbc_checkpoint).resolve()),
-        "n_observations": count,
+        "metric": "held-out expert-action nearest-sample coverage",
+        "heldout_dataset": str(heldout_path),
+        "normalization_stats": normalization_meta,
+        "heldout_dataset_sha256": sha256_file(heldout_path),
+        "n_dataset_windows": len(dataset),
+        "n_observations_evaluated": count,
+        "dataset_window_indices": [int(i) for i in indices],
         "samples_per_observation": args.samples_per_observation,
         "seed": args.seed,
-        "distance_definition": "minimum RMS distance to expert action chunk after per-dimension standardization using held-out expert action standard deviations",
-        "diversity_definition": "mean pairwise RMS distance among generated action chunks, in the same standardized action space",
+        "device": str(device),
+        "torch_version": torch.__version__,
+        "numpy_version": np.__version__,
+        "horizon_steps": HORIZON_STEPS,
+        "action_space": "DPPO-normalized action space; distances computed directly without re-standardization",
+        "distance_definition": (
+            "For each held-out expert state, minimum RMS distance across K "
+            "generated action chunks and the corresponding expert action chunk; "
+            "L2 norm is taken after flattening the horizon and action dimensions."
+        ),
+        "diversity_definition": (
+            "Mean pairwise L2 distance among the K generated action chunks, "
+            "in the same normalized action space."
+        ),
+        "heldout_split_warning": (
+            "Confirm that held-out trajectories are disjoint from all policy "
+            "pretraining and ensemble-fitting trajectories. This is not inferable "
+            "from the NPZ file."
+        ),
+        "policies": {"bc": bc_meta, "postbc": postbc_meta},
         "methods": {},
     }
-    for method, values in method_metrics.items():
-        values = np.asarray(values)
-        nearest, diversity = values[:, 0], values[:, 1]
+
+    for method, records in per_method.items():
+        nearest = np.asarray(
+            [record["nearest_expert_chunk_distance"] for record in records]
+        )
+        diversity = np.asarray([record["sample_diversity"] for record in records])
+        mean_distance = np.asarray(
+            [record["mean_sample_to_expert_distance"] for record in records]
+        )
         summary["methods"][method] = {
             "mean_nearest_expert_distance": float(nearest.mean()),
             "median_nearest_expert_distance": float(np.median(nearest)),
             "p90_nearest_expert_distance": float(np.quantile(nearest, 0.90)),
+            "mean_sample_to_expert_distance": float(mean_distance.mean()),
             "mean_generated_sample_diversity": float(diversity.mean()),
-            "coverage_within_0_25": float(np.mean(nearest <= 0.25)),
-            "coverage_within_0_50": float(np.mean(nearest <= 0.50)),
         }
 
-    summary_path.write_text(json.dumps(summary, indent=2))
-    print("\nAction coverage summary")
+    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+    print("\nAction coverage summary (lower distance = closer to held-out expert actions)")
     for method, metrics in summary["methods"].items():
         print(
-            f"{method.upper():5s} | nearest expert distance="
-            f"{metrics['mean_nearest_expert_distance']:.4f} "
-            f"(median {metrics['median_nearest_expert_distance']:.4f}) | "
-            f"sample diversity={metrics['mean_generated_sample_diversity']:.4f} | "
-            f"within 0.50={metrics['coverage_within_0_50']:.1%}"
+            f"{method.upper():5s} | nearest mean={metrics['mean_nearest_expert_distance']:.4f} "
+            f"| median={metrics['median_nearest_expert_distance']:.4f} "
+            f"| p90={metrics['p90_nearest_expert_distance']:.4f} "
+            f"| diversity={metrics['mean_generated_sample_diversity']:.4f}"
         )
-    print(f"\nSaved: {detail_path}")
-    print(f"Saved: {summary_path}")
+    print(f"\nPer-observation CSV: {detail_path}")
+    print(f"Summary JSON:        {summary_path}")
 
 
 if __name__ == "__main__":
