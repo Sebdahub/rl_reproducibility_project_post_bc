@@ -4,7 +4,7 @@
 For each held-out expert observation, draw K action chunks from each policy and
 compute the nearest generated chunk's RMS distance to the expert chunk.  Actions
 are compared directly in the DPPO-normalized action space (normally [-1, 1]);
-this is the metric specified in POSTBC_Updated_Project_Scope.md.
+this is the metric specified in the action-coverage section of README.md.
 
 The held-out NPZ must be prepared with the SAME observation/action normalization
 as the policy's training data, but must contain trajectories excluded from
