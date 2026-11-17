@@ -22,6 +22,7 @@ from agent.dataset.sequence import StitchedSequenceDataset
 from model.diffusion.mlp_diffusion import DiffusionMLP
 from model.diffusion.diffusion import DiffusionModel
 from util.scheduler import CosineAnnealingWarmupRestarts
+from device_utils import resolve_device, to_cpu
 
 
 def main():
@@ -32,6 +33,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--denoising-steps", type=int, default=20)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--device", type=str, default="cpu",
+                        help="cpu (default, as in all earlier runs), cuda or cuda:N.")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", default="outputs/dppo_sigma_bc/lift")
     parser.add_argument("--sigma", type=float, default=0.1,
@@ -57,8 +60,9 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     torch.set_num_threads(args.threads)
+    device = resolve_device(args.device)
     dataset = StitchedSequenceDataset(
-        dataset_path=str(dataset_path), horizon_steps=4, cond_steps=1, device="cpu"
+        dataset_path=str(dataset_path), horizon_steps=4, cond_steps=1, device=device
     )
     if len(dataset) == 0:
         raise ValueError("Empty dataset")
@@ -80,7 +84,7 @@ def main():
     model = DiffusionModel(
         network=network, horizon_steps=4, obs_dim=args.obs_dim,
         action_dim=args.action_dim, denoising_steps=args.denoising_steps,
-        predict_epsilon=True, denoised_clip_value=1.0, device="cpu",
+        predict_epsilon=True, denoised_clip_value=1.0, device=device,
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=1e-4, weight_decay=1e-6)
     scheduler = CosineAnnealingWarmupRestarts(
@@ -141,7 +145,7 @@ def main():
     }
     checkpoint_path = output_dir / "sigma_bc_checkpoint.pt"
     with checkpoint_path.open("xb") as f:
-        torch.save(checkpoint, f)
+        torch.save(to_cpu(checkpoint), f)
     (output_dir / "training_history.json").write_text(json.dumps(history, indent=2))
     print(f"Saved {checkpoint_path} (updates={updates}, runtime={time.perf_counter()-start:.1f}s)")
 

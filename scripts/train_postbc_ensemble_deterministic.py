@@ -18,6 +18,7 @@ sys.path.insert(0, str(ROOT / "external/dppo"))
 
 from agent.dataset.sequence import StitchedSequenceDataset
 from model.common.mlp import MLP, ResidualMLP
+from device_utils import resolve_device, to_cpu
 
 
 # Lift values, used by all existing Lift experiments. Checkpoints written before the
@@ -72,6 +73,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=256)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--device", type=str, default="cpu",
+                        help="cpu (default, as in all earlier runs), cuda or cuda:N.")
     parser.add_argument(
         "--output-dir",
         type=str,
@@ -91,6 +94,7 @@ def main():
     args = parser.parse_args()
 
     torch.set_num_threads(args.threads)
+    device = resolve_device(args.device)
     torch.manual_seed(args.seed + args.member)
     np.random.seed(args.seed + args.member)
 
@@ -141,7 +145,7 @@ def main():
         dataset_path=str(bootstrap_path),
         horizon_steps=4,
         cond_steps=1,
-        device="cpu",
+        device=device,
     )
 
     loader = DataLoader(
@@ -157,7 +161,7 @@ def main():
         "horizon_steps": 4,
         "hidden_dim": args.hidden_dim,
     }
-    network = DeterministicEnsembleMLP(**architecture)
+    network = DeterministicEnsembleMLP(**architecture).to(device)
 
     optimizer = torch.optim.AdamW(
         network.parameters(),
@@ -215,7 +219,7 @@ def main():
 
     torch.save(
         {
-            "model": network.state_dict(),
+            "model": to_cpu(network.state_dict()),
             "selected_trajectories": selected.tolist(),
             "epochs": args.epochs,
             "config": vars(args),
