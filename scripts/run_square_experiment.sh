@@ -1,23 +1,30 @@
 #!/usr/bin/env bash
-# Square experiment (paper setting, 1 seed): pretraining + DPPO fine-tuning with DPPO's built-in evaluation.
+# Square experiment (paper setting, one training seed per call): pretraining + DPPO fine-tuning with DPPO's built-in
+# evaluation.
 #
 #   data      30 Square MH demos (seed 42), normalization from these demos (configs/square/demo_selection_30_seed42.json)
 #   ensemble  10 deterministic members, 3000 epochs, batch 256, hidden 1024 (4 layers, as in Lift)
 #   bc        diffusion policy, 3000 epochs, batch 256, 20 denoising steps, DPPO Square actor architecture
 #   postbc    same as bc, actions perturbed with ensemble covariance, alpha = 1 (paper Table 10, Square)
 #   sigma_bc  same as bc, actions perturbed with fixed Gaussian noise, sigma = 0.05 (paper Table 10, Square)
-#   dppo      per method: DPPO Square config, 8 envs x 2500 steps per iteration (= DPPO default 50 x 400 decisions),
-#             141 iterations; every 10th iteration (0, 10, ..., 140) is a deterministic evaluation round with
-#             200 episodes and no training -> 126 training iterations = ~10.1M environment steps.
+#   dppo      per method: DPPO Square config, 50 envs x 400 decisions per iteration (DPPO default; x 4 actions =
+#             80k environment steps). Every 10th iteration (0, 10, ...) is a deterministic evaluation round with
+#             200 episodes and no training, i.e. one evaluation every 0.72M training steps.
+#             N_ITR=211 (default): 22 evaluations, 189 training iterations = 15.12M environment steps.
+#             N_ITR=421 (long run): 43 evaluations, 378 training iterations = 30.24M environment steps.
 #
 # Usage (repository root, after scripts/setup_renku.sh):
-#   bash scripts/run_square_experiment.sh                 # run / resume everything
+#   bash scripts/run_square_experiment.sh                 # run / resume everything (seed 42, 15M steps)
+#   DEVICE=cuda:0 SEED=43 bash scripts/run_square_experiment.sh            # another seed (own run directory)
+#   DEVICE=cuda:0 N_ITR=421 bash scripts/run_square_experiment.sh          # long run (30M steps)
 #   bash scripts/run_square_experiment.sh --preflight-only
 #   DEVICE=cuda:0 bash scripts/run_square_experiment.sh   # neural networks on the GPU (simulation stays on CPU)
 # Settings can be overridden with environment variables (see "Settings" below), e.g. for a small end-to-end test:
 #   BASE=outputs/square_smoketest EPOCHS=2 MEMBERS=2 N_ITR=3 N_STEPS=100 VAL_FREQ=2 SAVE_FREQ=1 \
 #     bash scripts/run_square_experiment.sh
 # A run directory is tied to its settings (BASE/experiment_settings.txt): other settings need another BASE.
+# The default BASE is outputs/square_30demos_seed<SEED>_<steps>M, so each seed and length gets its own directory.
+# Do not git pull/checkout while a run is in progress: later steps would run the new code.
 #
 # Safe to rerun: finished steps are marked with .complete files and skipped; finished results are never
 # overwritten. An interrupted DPPO run cannot be resumed (DPPO saves no optimizer state): the script stops and
@@ -27,7 +34,6 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 # --- Settings -------------------------------------------------------------------------------------------------
-BASE="${BASE:-outputs/square_30demos_seed42}"; [[ "$BASE" = /* ]] || BASE="$ROOT/$BASE"
 SEED="${SEED:-42}"                  # training seed (pretraining and DPPO)
 DEMO_SEED=42; NUM_DEMOS=30          # fixed: must match configs/square/demo_selection_30_seed42.json
 METHODS="${METHODS:-bc postbc sigma_bc}"   # DPPO runs one method after the other, in this order
@@ -41,13 +47,17 @@ ALPHA=1.0
 SIGMA=0.05
 THREADS="${THREADS:-8}"             # torch threads per process (8 was fastest in the speed test)
 ENS_PARALLEL="${ENS_PARALLEL:-2}"   # ensemble members trained at the same time
-N_ENVS="${N_ENVS:-8}"
-N_STEPS="${N_STEPS:-2500}"          # decisions per environment per iteration (8 x 2500 = 50 x 400)
-N_ITR="${N_ITR:-141}"
+N_ENVS="${N_ENVS:-50}"             # DPPO default; ~28 GiB RAM incl. file cache (GPU speed test, Nov 2026)
+N_STEPS="${N_STEPS:-400}"          # decisions per environment per iteration (DPPO default)
+N_ITR="${N_ITR:-211}"              # 211 = 15.12M training steps (seed runs), 421 = 30.24M (long run)
 VAL_FREQ="${VAL_FREQ:-10}"          # every VAL_FREQ-th iteration is an evaluation round (no training)
 SAVE_FREQ="${SAVE_FREQ:-10}"
 # W&B is off unless WANDB_ENTITY and WANDB_PROJECT are set.
 WANDB_ENTITY="${WANDB_ENTITY:-}"; WANDB_PROJECT="${WANDB_PROJECT:-}"
+# Training environment steps: iterations that are not evaluation rounds x environments x decisions x 4 actions.
+TRAIN_ITR=$(( N_ITR - (N_ITR + VAL_FREQ - 1) / VAL_FREQ ))
+TRAIN_STEPS=$(( TRAIN_ITR * N_ENVS * N_STEPS * 4 ))
+BASE="${BASE:-outputs/square_30demos_seed${SEED}_$(( TRAIN_STEPS / 1000000 ))M}"; [[ "$BASE" = /* ]] || BASE="$ROOT/$BASE"
 
 # Network architecture = DPPO's Square fine-tuning actor (cfg/robomimic/finetune/square/ft_ppo_diffusion_mlp.yaml).
 DIFFUSION_ARCH=(--obs-dim 23 --action-dim 7 --time-dim 32 --mlp-dims 1024 1024 1024 --cond-mlp-dims 512 64)
@@ -106,6 +116,7 @@ fi
 exec > >(tee -a "$BASE/logs/pipeline.log") 2>&1
 log "Square pipeline started (code $(git -C "$ROOT" rev-parse --short HEAD), run directory $BASE)"
 log "Hardware: $HARDWARE"
+log "Seed $SEED, methods [$METHODS], DPPO: $N_ITR iterations ($TRAIN_ITR training) x $N_ENVS envs x $N_STEPS steps = $TRAIN_STEPS training environment steps per method"
 
 # --- 1. Data -----------------------------------------------------------------------------------------------------
 DATA="$BASE/data"; NPZ="$DATA/train.npz"; STATS="$DATA/normalization.npz"
