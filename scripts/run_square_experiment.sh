@@ -5,6 +5,7 @@
 #   ensemble  10 deterministic members, 3000 epochs, batch 256, hidden 1024 (4 layers, as in Lift)
 #   bc        diffusion policy, 3000 epochs, batch 256, 20 denoising steps, DPPO Square actor architecture
 #   postbc    same as bc, actions perturbed with ensemble covariance, alpha = 1 (paper Table 10, Square)
+#   sigma_bc  same as bc, actions perturbed with fixed Gaussian noise, sigma = 0.05 (paper Table 10, Square)
 #   dppo      per method: DPPO Square config, 8 envs x 2500 steps per iteration (= DPPO default 50 x 400 decisions),
 #             141 iterations; every 10th iteration (0, 10, ..., 140) is a deterministic evaluation round with
 #             200 episodes and no training -> 126 training iterations = ~10.1M environment steps.
@@ -12,6 +13,7 @@
 # Usage (repository root, after scripts/setup_renku.sh):
 #   bash scripts/run_square_experiment.sh                 # run / resume everything
 #   bash scripts/run_square_experiment.sh --preflight-only
+#   DEVICE=cuda:0 bash scripts/run_square_experiment.sh   # neural networks on the GPU (simulation stays on CPU)
 # Settings can be overridden with environment variables (see "Settings" below), e.g. for a small end-to-end test:
 #   BASE=outputs/square_smoketest EPOCHS=2 MEMBERS=2 N_ITR=3 N_STEPS=100 VAL_FREQ=2 SAVE_FREQ=1 \
 #     bash scripts/run_square_experiment.sh
@@ -28,13 +30,15 @@ cd "$ROOT"
 BASE="${BASE:-outputs/square_30demos_seed42}"; [[ "$BASE" = /* ]] || BASE="$ROOT/$BASE"
 SEED="${SEED:-42}"                  # training seed (pretraining and DPPO)
 DEMO_SEED=42; NUM_DEMOS=30          # fixed: must match configs/square/demo_selection_30_seed42.json
-METHODS="${METHODS:-bc postbc}"     # sigma_bc: added once its training script exists
+METHODS="${METHODS:-bc postbc sigma_bc}"   # DPPO runs one method after the other, in this order
+DEVICE="${DEVICE:-cpu}"             # cpu, cuda or cuda:N: pretraining and DPPO networks (simulation is always CPU)
 MEMBERS="${MEMBERS:-10}"
 EPOCHS="${EPOCHS:-3000}"            # pretraining epochs (ensemble members and diffusion policies)
 BATCH=256
 MAX_UPDATES=99000                   # = 3000 epochs x 33 updates; sets the learning-rate schedule length
 DENOISING=20                        # DPPO Square default; Lift used 100 (deliberate deviation)
 ALPHA=1.0
+SIGMA=0.05
 THREADS="${THREADS:-8}"             # torch threads per process (8 was fastest in the speed test)
 ENS_PARALLEL="${ENS_PARALLEL:-2}"   # ensemble members trained at the same time
 N_ENVS="${N_ENVS:-8}"
@@ -57,20 +61,30 @@ DPPO_CFG_DIR="$ROOT/external/dppo/cfg/robomimic/finetune/square"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 log() { echo "[$(date '+%F %T')] $*"; }
 
-for f in scripts/{select_lift_demos,convert_lift_to_dppo,train_dppo_bc_matched,train_postbc_ensemble_deterministic,train_dppo_postbc_deterministic_matched,summarize_dppo_eval}.py \
+for f in scripts/{select_lift_demos,convert_lift_to_dppo,train_dppo_bc_matched,train_postbc_ensemble_deterministic,train_dppo_postbc_deterministic_matched,train_dppo_sigma_bc_matched,summarize_dppo_eval}.py \
   external/dppo/script/run.py "$DPPO_CFG_DIR/ft_ppo_diffusion_mlp.yaml" "$RAW" "$SELECTION" "$ENV_META"; do
   [[ -f "$f" ]] || fail "Required file missing: $f (run scripts/setup_renku.sh first?)"
 done
-for m in $METHODS; do [[ "$m" == bc || "$m" == postbc ]] || fail "Unknown method '$m' (supported: bc postbc)"; done
+for m in $METHODS; do [[ "$m" == bc || "$m" == postbc || "$m" == sigma_bc ]] || fail "Unknown method '$m' (supported: bc postbc sigma_bc)"; done
 
 export PYTHONPATH="$ROOT/scripts:$ROOT/external/dppo${PYTHONPATH:+:$PYTHONPATH}"
 export OMP_NUM_THREADS="$THREADS" MKL_NUM_THREADS="$THREADS" PYTHONUNBUFFERED=1
 export DPPO_LOG_DIR="$BASE/dppo_log" DPPO_DATA_DIR="$BASE/dppo_data"   # only referenced by unused config defaults
 
+# Fail before any work if the requested device is not usable; the line is also written to the pipeline log.
+HARDWARE="$(python - "$DEVICE" <<'PY'
+import os, sys, torch
+from device_utils import resolve_device
+device = resolve_device(sys.argv[1])
+gpu = torch.cuda.get_device_name(device) if device.type == "cuda" else "none"
+print(f"device={device} torch={torch.__version__} cuda={torch.version.cuda} gpu={gpu} cpus={os.cpu_count()}")
+PY
+)" || fail "Device check failed for DEVICE=$DEVICE"
+
 if [[ "${1:-}" == --preflight-only ]]; then
   python -c "import shutil; free = shutil.disk_usage('$ROOT').free / 1024**3; print(f'Free disk: {free:.1f} GiB'); assert free > 5, 'less than 5 GiB free'"
   bash -n "$0"
-  echo "Preflight passed: files present, syntax OK. Run directory would be: $BASE"
+  echo "Preflight passed: files present, syntax OK, $HARDWARE. Run directory would be: $BASE"
   exit 0
 fi
 [[ $# -eq 0 ]] || fail "Usage: bash scripts/run_square_experiment.sh [--preflight-only]"
@@ -78,7 +92,7 @@ fi
 # --- Run directory and settings record ---------------------------------------------------------------------------
 mkdir -p "$BASE/logs"
 SETTINGS="$(printf '%s\n' "seed=$SEED" "demo_seed=$DEMO_SEED" "num_demos=$NUM_DEMOS" "members=$MEMBERS" \
-  "epochs=$EPOCHS" "batch=$BATCH" "max_updates=$MAX_UPDATES" "denoising_steps=$DENOISING" "alpha=$ALPHA" \
+  "epochs=$EPOCHS" "batch=$BATCH" "max_updates=$MAX_UPDATES" "denoising_steps=$DENOISING" "alpha=$ALPHA" "sigma=$SIGMA" "device=$DEVICE" \
   "n_envs=$N_ENVS" "n_steps=$N_STEPS" "n_itr=$N_ITR" "val_freq=$VAL_FREQ" "save_freq=$SAVE_FREQ" \
   "diffusion_arch=${DIFFUSION_ARCH[*]}" "ensemble_arch=${ENSEMBLE_ARCH[*]}")"
 if [[ -f "$BASE/experiment_settings.txt" ]]; then
@@ -91,6 +105,7 @@ else
 fi
 exec > >(tee -a "$BASE/logs/pipeline.log") 2>&1
 log "Square pipeline started (code $(git -C "$ROOT" rev-parse --short HEAD), run directory $BASE)"
+log "Hardware: $HARDWARE"
 
 # --- 1. Data -----------------------------------------------------------------------------------------------------
 DATA="$BASE/data"; NPZ="$DATA/train.npz"; STATS="$DATA/normalization.npz"
@@ -142,7 +157,7 @@ if [[ "$METHODS" == *postbc* ]]; then
   train_member() {
     local i="$1" id; id="$(printf '%03d' "$1")"
     python scripts/train_postbc_ensemble_deterministic.py --dataset-path "$NPZ" --member "$i" --epochs "$EPOCHS" \
-      --batch-size "$BATCH" --seed "$SEED" --threads "$THREADS" "${ENSEMBLE_ARCH[@]}" \
+      --batch-size "$BATCH" --seed "$SEED" --threads "$THREADS" --device "$DEVICE" "${ENSEMBLE_ARCH[@]}" \
       --output-dir "$ENS" --bootstrap-dir "$BOOT" > "$BASE/logs/ensemble/member_$id.log" 2>&1
     [[ -f "$ENS/member_$id.pt" && -f "$ENS/member_${id}_history.json" && -f "$BOOT/member_$id.npz" ]]
     touch "$ENS/member_$id.complete"
@@ -180,11 +195,17 @@ pretrain() {  # method
   [[ ! -e "$ckpt" && ! -e "$out/training_history.json" ]] || fail "Partial $method pretraining in $out; inspect it manually."
   log "Pretraining $method ($EPOCHS epochs)"
   local common=(--dataset-path "$NPZ" --epochs "$EPOCHS" --max-updates "$MAX_UPDATES" --batch-size "$BATCH"
-    --denoising-steps "$DENOISING" --seed "$SEED" --threads "$THREADS" --output-dir "$out" "${DIFFUSION_ARCH[@]}")
+    --denoising-steps "$DENOISING" --seed "$SEED" --threads "$THREADS" --device "$DEVICE" --output-dir "$out"
+    "${DIFFUSION_ARCH[@]}")
   case "$method" in
     bc) python scripts/train_dppo_bc_matched.py "${common[@]}" > "$BASE/logs/pretrain_bc.log" 2>&1 ;;
     postbc) python scripts/train_dppo_postbc_deterministic_matched.py "${common[@]}" --ensemble-dir "$ENS" \
         --ensemble-size "$MEMBERS" --alpha "$ALPHA" > "$BASE/logs/pretrain_postbc.log" 2>&1 ;;
+    # The sigma-BC trainer stops with an error unless it reaches exactly --max-updates, so it gets the number of
+    # updates the epochs allow. In the real run this equals MAX_UPDATES (3000 x 33 = 99000); it only differs in
+    # short tests with few EPOCHS.
+    sigma_bc) python scripts/train_dppo_sigma_bc_matched.py "${common[@]}" --max-updates "$EXPECTED_UPDATES" \
+        --sigma "$SIGMA" > "$BASE/logs/pretrain_sigma_bc.log" 2>&1 ;;
   esac || fail "$method pretraining failed (see $BASE/logs/pretrain_$method.log)"
   verify_pretraining "$ckpt" "$out/training_history.json"
   touch "$out/.complete"
@@ -228,7 +249,7 @@ for m in $METHODS; do
   if [[ -f "$FT/.complete" ]]; then log "DPPO $m already complete"; continue; fi
   [[ ! -e "$FT" ]] || fail "Partial DPPO run in $FT (DPPO cannot resume). Move it away, e.g. mv $FT $FT.interrupted, and rerun."
   args=(--config-path "$DPPO_CFG_DIR" --config-name ft_ppo_diffusion_mlp
-    device=cpu seed="$SEED" denoising_steps="$DENOISING" ft_denoising_steps=10
+    device="$DEVICE" seed="$SEED" denoising_steps="$DENOISING" ft_denoising_steps=10
     base_policy_path="$BASE/initialization/$m.pt" robomimic_env_cfg_path="$ENV_META" normalization_path="$STATS"
     logdir="$FT" env.n_envs="$N_ENVS" train.n_steps="$N_STEPS" train.n_train_itr="$N_ITR"
     train.val_freq="$VAL_FREQ" train.save_model_freq="$SAVE_FREQ")
