@@ -2,7 +2,9 @@
 
 University of Zurich (UZH) · Reinforcement Learning Research Project · HS 2026
 
-**Last updated: Tuesday, 10 November 2026 — Supervisor meeting**
+**Last updated: Tuesday, 10 November 2026 — Supervisor meeting** (Square and GPU status: 17 November 2026)
+
+**Deadlines:** reproducibility package, report and poster in early December 2026; poster session on 15 December 2026.
 
 We investigate **when, why, and at what computational cost Posterior Behavioral Cloning (POSTBC)** provides a better initialization for reinforcement-learning (RL) fine-tuning than standard **Behavioral Cloning (BC)**.
 
@@ -12,7 +14,7 @@ Our implementation uses a **deterministic ensemble** to estimate state-dependent
 - **Completed:** Robomimic Lift controlled five-demonstration comparison and k=1–5 demonstration-count ablation (BC vs POSTBC, seed 43).
 - **In progress:** Fixed-noise σ-BC baseline for k=1–5.
 - **Updated priorities (supervisor meeting, 10 November):** Quantify experimental noise, repeat the Lift ablation with two additional independent seeds, implement action coverage, and analyze POSTBC suboptimality.
-- **GPU access:** Available on RenkuLab (see [Square](#6-square-comparison-on-gpu--parallel-workstream)). All four trainers and the Square launcher support GPU execution (default remains CPU); validation on the RenkuLab GPU is in progress. Lift launchers and evaluators are still CPU-only.
+- **GPU access:** Available on RenkuLab (see [Square](#6-square-comparison-on-gpu--parallel-workstream)). All four trainers and the Square launcher support GPU execution (default remains CPU); the Square pipeline passed a GPU smoke test on RenkuLab (17 November). Lift launchers and evaluators are still CPU-only.
 - **Parallel experiment:** Evaluate BC, POSTBC and σ-BC on Robomimic Square using GPU resources.
 - **Weights & Biases:** [POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift).
 - **Reproducible RenkuLab setup:** `bash scripts/setup_renku.sh` (GPU sessions: `TORCH=cu128 bash scripts/setup_renku.sh`).
@@ -23,7 +25,7 @@ We compare three diffusion-policy pretraining approaches using the same expert d
 
 1. **BC:** Train a conditional diffusion policy directly on expert observation–action chunks.
 2. **Deterministic POSTBC:** Train bootstrapped deterministic action-prediction MLPs, estimate state-dependent covariance from ensemble disagreement, perturb expert actions using covariance-derived Gaussian noise (Lift: α = 0.5; Square: α = 1, paper Table 10), then train a matched diffusion policy.
-3. **σ-BC:** Add fixed, state-independent Gaussian noise to normalized expert actions before diffusion pretraining (Lift: σ = 0.1; Square: σ = 0.05, paper Table 10).
+3. **σ-BC:** Add fixed, state-independent Gaussian noise to normalized expert actions before diffusion pretraining (Lift: σ = 0.1; Square: σ = 0.05, paper Table 10). α and σ are taken from the paper, not tuned on our evaluation results.
 
 All three methods use a **diffusion denoising MSE objective**. The distinction is the distribution of training action targets. The deterministic ensemble itself is trained using supervised action-prediction MSE.
 
@@ -92,9 +94,7 @@ For k less than 5, the normalization reference is not fitted exclusively to the 
 
 For the additional training seeds, keep normalization consistent within comparisons and record exactly which demonstration-selection and normalization seeds are used.
 
-Square uses its own task-specific reference, currently prepared from 30 selected demonstrations:
-
-`data/dppo/robomimic/square_30demos_seed42/normalization.npz`
+Square uses its own task-specific reference, computed from its 30 selected demonstrations and written by the Square launcher to `<run directory>/data/normalization.npz` (identical for all Square seeds; see [Square](#6-square-comparison-on-gpu--parallel-workstream)).
 
 ---
 
@@ -348,30 +348,81 @@ This remains a useful complementary comparison, but the supervisor's latest feed
 
 We compare BC, deterministic POSTBC and σ-BC on Robomimic Square while the Lift replication and analysis proceed.
 
-Square requires more precise manipulation, potentially exposing differences that are hidden by Lift's high final success rates.
+Square requires more precise manipulation, potentially exposing differences that are hidden by Lift's high final success rates. It is also the only Robomimic task on which the paper reports a clear DPPO gain (Fig. 4): PostBC reaches 75% success after roughly 12M environment steps, σ-BC after roughly 17M and BC after roughly 25M ("approximately 2× fewer samples", Section 6.1); the largest gap (~38 points) is around 10M steps. These values are read off the paper's plot (±3–5 points).
 
-Current implementation:
+#### Implementation
 
-- `scripts/run_square_experiment.sh` provides a resumable Square pipeline.
-- Low-dimensional Square observations have 23 dimensions; actions have 7.
-- Square-specific demonstration selection, normalization, environment metadata and network architecture are supported.
-- A small end-to-end RenkuLab smoke test has passed (CPU, BC and POSTBC).
-- σ-BC (σ = 0.05) is the third method; DPPO runs the methods in the order BC, POSTBC, σ-BC.
-- GPU execution: `DEVICE=cuda:0 bash scripts/run_square_experiment.sh` runs pretraining and DPPO's networks on the GPU; the simulation always runs on CPU. The device, PyTorch/CUDA versions and GPU name are recorded in the run directory.
+- `scripts/run_square_experiment.sh` runs data preparation, ensemble, BC/POSTBC/σ-BC pretraining, DPPO and evaluation; it is resumable and refuses to mix settings in one run directory.
+- One call = one training seed. The default run directory is `outputs/square_30demos_seed<SEED>_<steps>M`.
+- GPU: `DEVICE=cuda:0 bash scripts/run_square_experiment.sh` runs pretraining and DPPO's networks on the GPU; the simulation always runs on CPU. Device, PyTorch/CUDA versions and GPU name are recorded in the run directory.
+- Smoke tests passed on RenkuLab: CPU (BC and POSTBC, 8 November) and GPU (all three methods, 17 November).
+- GPU session (RenkuLab, November 2026): NVIDIA A100 80GB, MIG slice with 20 GB GPU memory; 24 CPUs, 64 GiB RAM, 30 GB persistent disk.
+- Measured DPPO throughput on this session (DPPO's own Square checkpoint, 80k steps per iteration): ~1.74M environment steps/hour with 50 environments × 400 steps (GPU), ~0.93M with 8 × 2500 (GPU), ~0.26M with 8 × 400 (CPU). 50 environments use ~28 GiB RAM including file cache.
 
-The current Square launcher uses a 10-member ensemble, task-specific diffusion settings and a longer DPPO training budget than Lift.
+#### Configuration
 
-GPU session (RenkuLab, November 2026): NVIDIA A100 80GB, MIG slice with 20 GB GPU memory; 24 CPUs, 64 GiB RAM, 30 GB persistent disk.
+| Parameter | Lift (seed-43 ablation) | Square | Source / note |
+|---|---|---|---|
+| Demonstrations | 1–5 (MH) | 30 MH demos, random selection with seed 42 (`configs/square/demo_selection_30_seed42.json`), same for every method and seed | Paper App. D.1: 30 trajectories |
+| Observations / actions | 19 / 7 | 23 / 7 | |
+| Diffusion network | 3 × 512 | 3 × 1024 + observation encoder [512, 64], time dim 32 | DPPO's Square actor; width × depth as paper Table 10 |
+| Diffusion training | 21,000 updates, batch 64 | 3,000 epochs, batch 256 (99,000 updates) | Paper Table 10 |
+| Denoising steps (pretraining / DPPO fine-tuned) | 100 / 10 | 20 / 10 | DPPO Square default; **deviation from Lift** |
+| Ensemble | 10 members × [512], 4 hidden layers | 10 members × [1024], 4 hidden layers, 3,000 epochs | Width as paper; **4 layers deviate from the paper's 3** (kept for comparability with Lift) |
+| POSTBC α | 0.5 | 1 | Paper Table 10 |
+| σ-BC σ | 0.1 | 0.05 | Paper Table 10 |
+| DPPO environments × steps | 20 × 300 | 50 × 400 (80k environment steps per iteration) | DPPO default |
+| DPPO length | 100 iterations ≈ 2.4M | 211 iterations = 15.12M (seed runs); 421 = 30.24M (long run) | See run plan |
+| Evaluation | Separate evaluator, 50 episodes, fixed seeds 42–91, 5 checkpoints | DPPO built-in evaluation: every 10th iteration, 200 episodes, no training (every 0.72M training steps) | |
 
-**Next steps:**
+All three methods use identical demonstrations, normalization, architecture and budgets within a seed. α and σ are taken from the paper and are not tuned on our evaluation results. The paper additionally sweeps hyperparameters per method and reports the best setting; we do not.
+
+**Normalization:** min-max statistics from the 30 selected demonstrations, written by the launcher to `<run directory>/data/normalization.npz`. The selection is deterministic and checked against the record, so all seeds use identical statistics.
+
+**Evaluation protocol difference:** DPPO seeds each evaluation environment once at the start of the run (`seed + i`); after the first episode, the initial states depend on the run's history. Unlike the Lift evaluator, methods are therefore not evaluated on identical initial states; pairing is by training seed. With 200 episodes per evaluation, the standard error is at most ±3.5 points per evaluation point.
+
+#### Run plan
+
+| Run | Training seed | Length per method | Purpose |
+|---|---|---|---|
+| 1 | 42 | 30.24M (`N_ITR=421`) | Full curves; time to 75% for all three methods (paper: BC reaches 75% only at ~25M) |
+| 2–4 | 43, 44, 45 (if time) | 15.12M (default) | Variability across training seeds in the region of the largest gap |
+
+Only the training seed changes between runs; the demonstrations stay fixed. DPPO's learning rates are constant (scheduler minimum = maximum) and nothing else depends on the total number of iterations, so the first 15.12M steps of the long run count as an additional seed in the 0–15M analysis. Estimated DPPO time: ~9 h per method for 15M, ~18 h for 30M, plus pretraining.
+
+#### Evaluation plan (fixed before the first results)
+
+Evaluation points are DPPO's evaluation rounds; "10M" and "15M" denote the rounds after 10.08M (iteration 140) and 15.12M (iteration 210) training steps.
+
+| Metric | Definition | Paper (PostBC / σ-BC / BC, approx.) |
+|---|---|---|
+| **M1 (primary): normalized AUC 0–15M** | Trapezoidal area under the success curve from 0 to 15.12M, divided by 15.12M (= average success over the first 15M steps) | ~49% / ~28% / ~23% (coarse) |
+| M2: success at 10M and 15M | Mean of the 3 evaluations around the point (iterations 130/140/150 and 190/200/210) | 10M: 68 / 35 / 30%; 15M: 82 / 67 / 50% |
+| M3: time to threshold | First evaluation at which the 3-point moving average reaches ≥ 75% (and ≥ 50%); not reached = "> 15.1M" (or "> 30.2M") | 75%: ~12M / ~17M / ~25M |
+| M4: pretrained success | Evaluation at iteration 0 (200 episodes, before RL) | 18.1 / 17.8 / 17.9% (Table 2) |
+| M5: cost | Wall-clock time of ensemble, diffusion pretraining and DPPO per method | — |
+
+Comparisons are paired by training seed (PostBC − BC, PostBC − σ-BC, σ-BC − BC). We report every seed's value and the mean ± standard error across seeds; with 3–4 seeds this is descriptive, not a significance test.
+
+Hypotheses:
+
+- **H1 (main):** PostBC has a higher M1 than BC.
+- **H2:** σ-BC lies in between: M1 of BC < σ-BC < PostBC.
+- **H3:** Pretrained success (M4) is comparable for all three methods.
+- **H4 (long run only, one seed):** BC needs about twice as many steps as PostBC to reach 75% (M3).
+
+Decision rule for H1 and H2: **supported** if the mean paired difference is positive, larger than 2 standard errors and positive in every seed; **contradicted** if it is negative by more than 2 standard errors; otherwise **inconclusive**. H3: "comparable" if the difference is below 2 standard errors. H4 is reported as consistent or not consistent with the paper, never as confirmed.
+
+#### Next steps
 
 - [x] Adapt Square pretraining and DPPO fine-tuning for GPU execution (evaluation uses DPPO's built-in evaluation rounds).
-- [ ] Validate the GPU setup with short smoke tests.
-- [ ] Benchmark throughput and memory consumption; decide the number of parallel environments (CPU runs used 8; DPPO's default of 50 fits in 64 GiB RAM).
-- [ ] Run matched BC, POSTBC and σ-BC experiments with the same demonstrations and training budgets.
-- [ ] Evaluate success curves over environment interactions.
+- [x] Validate the GPU setup with short smoke tests (17 November).
+- [x] Benchmark throughput and memory; use DPPO's default of 50 environments × 400 steps.
+- [ ] Run 1: long run (seed 42, 30.24M).
+- [ ] Runs 2–4: seeds 43–45 (15.12M).
+- [ ] Compute M1–M5 and plot mean ± standard error curves next to the paper's Fig. 4.
 
-**Interpretation safeguard:** Square changes task geometry, precision requirements and demonstration distributions. It is a cross-task comparison, not a controlled manipulation of difficulty alone.
+**Interpretation safeguard:** Square changes task geometry, precision requirements and demonstration distributions. It is a cross-task comparison, not a controlled manipulation of difficulty alone. When Lift and Square appear in one plot (e.g. the suboptimality analysis), their AUCs come from different windows (2.4M vs 15M) and evaluation protocols and must be normalized or shown in separate panels.
 
 GPU runs use CUDA's random number generator, so they are not bit-identical to CPU runs; this is documented rather than avoided.
 
@@ -387,7 +438,8 @@ For all new experiments:
 - Keep training and evaluation budgets matched between methods.
 - Report pretrained success, final success, trapezoidal learning-curve AUC and time-to-success thresholds where appropriate.
 - Report variability across independent training seeds, not only across evaluation episodes.
-- Record ensemble-training and DPPO computation costs.
+- Record ensemble-training, diffusion-training and DPPO computation costs.
+- Prioritize controlled and interpretable results over an unnecessarily large experimental grid.
 - Avoid tuning hyperparameters against final evaluation episodes.
 
 Our main scientific objective is to distinguish **genuine POSTBC improvements from noise, initialization effects and Lift saturation**.
@@ -498,8 +550,8 @@ Done:
 
 Remaining:
 
-- [ ] Run short end-to-end GPU smoke tests (Square first).
-- [ ] Benchmark runtime before scheduling full experiments.
+- [x] Square: end-to-end GPU smoke test and throughput benchmark on RenkuLab (17 November; see [Square](#6-square-comparison-on-gpu--parallel-workstream)).
+- [ ] Lift: GPU smoke test and benchmark (after adding device selection below).
 - [ ] Add device selection to the Lift launchers (`run_lift_demo_ablation.sh`, `run_lift_sigma_bc_ablation.sh`) and evaluators (`evaluate_dppo_finetuned_safe.py`, `evaluate_lift_pretrained.py`), which still run on CPU.
 - [ ] Measure and document numerical differences between CPU and GPU runs.
 
@@ -547,7 +599,8 @@ The k=1, k=2 and k=5 end-to-end σ-BC smoke tests have already passed in the ori
 - **Suboptimality analysis:** A precise suboptimality definition must be agreed before interpreting relationships between initialization quality and RL performance.
 - **GPU reproducibility:** GPU execution may introduce numerical differences; these should be measured and documented.
 - **Task comparability:** Square differs from Lift along several dimensions, not just difficulty.
-- **Reproduction fidelity:** Our deterministic-ensemble implementation and CPU-adapted training are not exact reproductions of every setting in the original paper.
+- **Reproduction fidelity:** Our deterministic-ensemble implementation, the 4-layer ensemble, the absence of per-method hyperparameter sweeps and the CPU/GPU-adapted training are not exact reproductions of every setting in the original paper.
+- **Evaluation protocols:** Lift uses a separate evaluator with fixed evaluation seeds; Square uses DPPO's built-in evaluation, where initial states are not identical across methods.
 
 ## Updated research objective
 
@@ -557,13 +610,15 @@ Instead, we aim to determine:
 
 **Does deterministic POSTBC provide a reproducible improvement over BC, under which demonstration and task conditions, and can that improvement be explained by pretrained suboptimality and expert-action coverage?**
 
+This includes the original research question: does posterior-based action perturbation improve RL sample efficiency **beyond standard BC and beyond inexpensive Gaussian action noise (σ-BC)**, especially with limited demonstrations?
+
 The next major deliverables are therefore:
 
 1. **Two additional independent seeds** for the Lift k=1–5 BC/POSTBC ablation.
 2. **A quantitative noise and uncertainty analysis** across training and evaluation.
 3. **Held-out action-coverage measurements** for pretrained policies.
 4. **Performance-versus-POSTBC-suboptimality plots**, with an explicitly defined suboptimality measure.
-5. **GPU-based BC/POSTBC comparison on Square**, running in parallel.
+5. **GPU-based BC/POSTBC/σ-BC comparison on Square**, running in parallel.
 6. **σ-BC comparison and computational-cost analysis** as complementary evidence.
 
 The final outcome should establish not only whether POSTBC performs better, but **whether any improvement is robust, how much it costs, and which measurable properties explain it**.
