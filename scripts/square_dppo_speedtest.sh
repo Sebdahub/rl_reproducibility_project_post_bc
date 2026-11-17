@@ -5,6 +5,7 @@
 #   bash scripts/square_dppo_speedtest.sh
 # Settings can be changed with environment variables, e.g.:
 #   N_ENVS=8 DENOISING_STEPS=100 bash scripts/square_dppo_speedtest.sh
+#   DEVICE=cuda:0 N_ENVS=50 THREADS=8 bash scripts/square_dppo_speedtest.sh   # networks on the GPU
 #
 # Uses DPPO's own pretrained Square checkpoint and normalization file (DPPO downloads both on the first run).
 # Policy quality barely matters for speed; failed episodes run to the 400-step limit, which is the slow case.
@@ -16,13 +17,14 @@ DENOISING_STEPS="${DENOISING_STEPS:-20}"  # DPPO's Square checkpoint was trained
 N_ITR="${N_ITR:-4}"                       # PPO iterations; each = N_STEPS x N_ENVS x 4 environment steps
 N_STEPS="${N_STEPS:-400}"                 # DPPO Square default
 THREADS="${THREADS:-2}"                   # torch threads in the main process (Lift runs used 2)
+DEVICE="${DEVICE:-cpu}"                   # cpu or cuda:N for the networks; simulation always runs on CPU
 
 ROOT="$(pwd)"
 [[ -f "$ROOT/scripts/setup_renku.sh" && -d "$ROOT/external/dppo" ]] \
   || { echo "ERROR: run from the repository root after scripts/setup_renku.sh" >&2; exit 1; }
 
 OUT="$ROOT/outputs/square_speedtest"
-RUN="envs${N_ENVS}_td${DENOISING_STEPS}_steps${N_STEPS}_$(date +%Y%m%d_%H%M%S)"
+RUN="${DEVICE//:/}_envs${N_ENVS}_td${DENOISING_STEPS}_steps${N_STEPS}_threads${THREADS}_$(date +%Y%m%d_%H%M%S)"
 mkdir -p "$OUT/logs"
 
 echo "Run: $RUN  (log: outputs/square_speedtest/logs/$RUN.log)"
@@ -42,7 +44,7 @@ cd "$ROOT/external/dppo"
 python script/run.py \
   --config-path "$ROOT/external/dppo/cfg/robomimic/finetune/square" \
   --config-name ft_ppo_diffusion_mlp \
-  device=cpu seed=42 wandb=null \
+  device="$DEVICE" seed=42 wandb=null \
   env.n_envs="$N_ENVS" denoising_steps="$DENOISING_STEPS" \
   robomimic_env_cfg_path="$ROOT/configs/square/env_meta_v15.json" \
   logdir="$OUT/runs/$RUN" \

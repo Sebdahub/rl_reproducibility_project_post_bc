@@ -12,18 +12,18 @@ Our implementation uses a **deterministic ensemble** to estimate state-dependent
 - **Completed:** Robomimic Lift controlled five-demonstration comparison and k=1–5 demonstration-count ablation (BC vs POSTBC, seed 43).
 - **In progress:** Fixed-noise σ-BC baseline for k=1–5.
 - **Updated priorities (supervisor meeting, 10 November):** Quantify experimental noise, repeat the Lift ablation with two additional independent seeds, implement action coverage, and analyze POSTBC suboptimality.
-- **GPU access:** Expected soon. Adapt and validate the training/evaluation pipeline for GPU execution before launching additional large experiments.
-- **Parallel experiment:** Evaluate BC vs POSTBC on Robomimic Square using GPU resources.
+- **GPU access:** Available on RenkuLab (see [Square](#6-square-comparison-on-gpu--parallel-workstream)). All four trainers and the Square launcher support GPU execution (default remains CPU); validation on the RenkuLab GPU is in progress. Lift launchers and evaluators are still CPU-only.
+- **Parallel experiment:** Evaluate BC, POSTBC and σ-BC on Robomimic Square using GPU resources.
 - **Weights & Biases:** [POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift).
-- **Reproducible RenkuLab setup:** `bash scripts/setup_renku.sh`.
+- **Reproducible RenkuLab setup:** `bash scripts/setup_renku.sh` (GPU sessions: `TORCH=cu128 bash scripts/setup_renku.sh`).
 
 ## Method
 
 We compare three diffusion-policy pretraining approaches using the same expert demonstrations, normalization and matched training budgets.
 
 1. **BC:** Train a conditional diffusion policy directly on expert observation–action chunks.
-2. **Deterministic POSTBC:** Train bootstrapped deterministic action-prediction MLPs, estimate state-dependent covariance from ensemble disagreement, perturb expert actions using covariance-derived Gaussian noise (Lift: α = 0.5), then train a matched diffusion policy.
-3. **σ-BC:** Add fixed, state-independent Gaussian noise to normalized expert actions before diffusion pretraining (Lift: σ = 0.1).
+2. **Deterministic POSTBC:** Train bootstrapped deterministic action-prediction MLPs, estimate state-dependent covariance from ensemble disagreement, perturb expert actions using covariance-derived Gaussian noise (Lift: α = 0.5; Square: α = 1, paper Table 10), then train a matched diffusion policy.
+3. **σ-BC:** Add fixed, state-independent Gaussian noise to normalized expert actions before diffusion pretraining (Lift: σ = 0.1; Square: σ = 0.05, paper Table 10).
 
 All three methods use a **diffusion denoising MSE objective**. The distinction is the distribution of training action targets. The deterministic ensemble itself is trained using supervised action-prediction MSE.
 
@@ -346,7 +346,7 @@ This remains a useful complementary comparison, but the supervisor's latest feed
 
 **Responsible:** Sebastian, with GPU access and integration coordinated across the team.
 
-We plan to compare BC and deterministic POSTBC on Robomimic Square while the Lift replication and analysis proceed.
+We compare BC, deterministic POSTBC and σ-BC on Robomimic Square while the Lift replication and analysis proceed.
 
 Square requires more precise manipulation, potentially exposing differences that are hidden by Lift's high final success rates.
 
@@ -355,23 +355,25 @@ Current implementation:
 - `scripts/run_square_experiment.sh` provides a resumable Square pipeline.
 - Low-dimensional Square observations have 23 dimensions; actions have 7.
 - Square-specific demonstration selection, normalization, environment metadata and network architecture are supported.
-- A small end-to-end RenkuLab smoke test has passed.
-- The existing full pipeline is CPU-oriented.
+- A small end-to-end RenkuLab smoke test has passed (CPU, BC and POSTBC).
+- σ-BC (σ = 0.05) is the third method; DPPO runs the methods in the order BC, POSTBC, σ-BC.
+- GPU execution: `DEVICE=cuda:0 bash scripts/run_square_experiment.sh` runs pretraining and DPPO's networks on the GPU; the simulation always runs on CPU. The device, PyTorch/CUDA versions and GPU name are recorded in the run directory.
 
 The current Square launcher uses a 10-member ensemble, task-specific diffusion settings and a longer DPPO training budget than Lift.
 
+GPU session (RenkuLab, November 2026): NVIDIA A100 80GB, MIG slice with 20 GB GPU memory; 24 CPUs, 64 GiB RAM, 30 GB persistent disk.
+
 **Next steps:**
 
-- Adapt Square pretraining, DPPO fine-tuning and evaluation for GPU execution.
-- Validate the GPU setup with short smoke tests.
-- Benchmark throughput and memory consumption.
-- Run matched BC and POSTBC experiments with the same demonstrations and training budgets.
-- Evaluate success curves over environment interactions.
-- Include σ-BC later if time and compute permit.
+- [x] Adapt Square pretraining and DPPO fine-tuning for GPU execution (evaluation uses DPPO's built-in evaluation rounds).
+- [ ] Validate the GPU setup with short smoke tests.
+- [ ] Benchmark throughput and memory consumption; decide the number of parallel environments (CPU runs used 8; DPPO's default of 50 fits in 64 GiB RAM).
+- [ ] Run matched BC, POSTBC and σ-BC experiments with the same demonstrations and training budgets.
+- [ ] Evaluate success curves over environment interactions.
 
 **Interpretation safeguard:** Square changes task geometry, precision requirements and demonstration distributions. It is a cross-task comparison, not a controlled manipulation of difficulty alone.
 
-GPU access is anticipated but **not yet confirmed as available**.
+GPU runs use CUDA's random number generator, so they are not bit-identical to CPU runs; this is documented rather than avoided.
 
 ---
 
@@ -406,12 +408,12 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `scripts/train_dppo_sigma_bc_matched.py` | Fixed-Gaussian-noise BC diffusion pretraining. |
 | `scripts/run_lift_demo_ablation.sh` | Resumable original Lift k=1–5 BC/POSTBC experiment pipeline. |
 | `scripts/run_lift_sigma_bc_ablation.sh` | σ-BC k=1–5 preflight, smoke and full experiment launcher. |
-| `scripts/run_lift_sigma_bc_k5.sh` | Earlier k=5-specific σ-BC launcher. |
 | `scripts/evaluate_dppo_finetuned_safe.py` | Evaluates fine-tuned DPPO checkpoints and exports per-episode CSVs. Supports `bc`, `postbc` and `sigma_bc`. |
 | `scripts/evaluate_lift_pretrained.py` | Evaluates pretrained diffusion EMA policies. |
 | `scripts/run_lift_pretrained_evaluations.sh` | Launches pretrained Lift evaluations. |
 | `scripts/run_seed43_reproducible.sh` | Earlier controlled seed-43 comparison. |
-| `scripts/run_square_experiment.sh` | Resumable Square data preparation, BC/POSTBC pretraining, DPPO and evaluation pipeline. |
+| `scripts/run_square_experiment.sh` | Resumable Square data preparation, BC/POSTBC/σ-BC pretraining, DPPO and evaluation pipeline; `DEVICE` selects CPU or GPU. |
+| `scripts/device_utils.py` | Shared device selection (`--device cpu/cuda`) and CPU-portable checkpoint saving for all trainers. |
 | `scripts/summarize_dppo_eval.py` | Converts built-in DPPO evaluation rounds into CSV learning curves. |
 | `scripts/square_dppo_speedtest.sh` | Square DPPO throughput benchmark. |
 | `scripts/summarize_dppo_speedtest.py` | Summarizes simulation and training timing. |
@@ -437,9 +439,10 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `data/` | Source and converted datasets; ignored by Git. |
 | `scripts/setup_renku.sh` | RenkuLab setup, pinned DPPO checkout, dataset downloads and Python dependencies. |
 | `patches/dppo_diffusion_forward.patch` | Tracked upstream compatibility patch. |
-| `requirements-renku.txt` | Pinned Python package versions. |
+| `requirements-renku.txt` | Pinned Python package versions (the one complete list; CPU build of PyTorch). |
+| `requirements-renku-cuda.txt` | GPU add-on: replaces only torch/torchvision with the CUDA 12.8 builds and adds the CUDA libraries. |
 
-New GPU-compatible launchers and seed-specific output paths will be documented once implemented and tested.
+GPU support for the Lift launchers and seed-specific output paths will be documented once implemented and tested.
 
 ---
 
@@ -462,12 +465,18 @@ From the repository root:
 bash scripts/setup_renku.sh
 ```
 
+On a GPU session, install the CUDA build of PyTorch instead:
+
+```bash
+TORCH=cu128 bash scripts/setup_renku.sh
+```
+
 The setup script:
 
 1. Clones `https://github.com/irom-princeton/dppo.git` at pinned commit `cc7234ad7ff39a8f32de3af903606723a16f0648`.
 2. Applies and verifies `patches/dppo_diffusion_forward.patch`.
 3. Downloads checksum-verified Lift and Square Robomimic MH low-dimensional v1.5 datasets from Hugging Face revision `74fa018461f479cd9fd15b924a16103012096203`.
-4. Installs pinned Python dependencies from `requirements-renku.txt` into the active Python 3.9 virtual environment.
+4. Installs pinned Python dependencies from `requirements-renku.txt` into the active Python 3.9 virtual environment. With `TORCH=cu128`, torch/torchvision come from `requirements-renku-cuda.txt` instead; this needs at least 7 GiB of free disk (the CUDA packages take 6.3 GB) and ends with a short test computation on the GPU.
 
 The DPPO patch removes an unsupported `deterministic` keyword passed to `p_mean_var()` during direct pretrained-policy evaluation.
 
@@ -475,22 +484,24 @@ Keep repositories and important files under `/home/renku/work/` where persistent
 
 For CPU headless rendering, OSMesa may be required. The historical `.local-apt/` and `.local-mesa/` workaround is not installed by the setup script; non-rendering simulation can work without it.
 
-### GPU migration — Planned
+### GPU migration — In progress
 
-The next development task is to support GPU execution while preserving the existing CPU experiment semantics.
+GPU execution must preserve the existing CPU experiment semantics.
 
-Required work:
+Done:
 
-- Add configurable device selection to BC, POSTBC ensemble and diffusion trainers.
-- Use CUDA tensors and models consistently during optimization.
-- Make DPPO launchers select GPU for neural-network training while ensuring Robosuite/MuJoCo environments remain correctly configured.
-- Support CUDA checkpoint loading and CPU fallback.
-- Confirm that model architecture, EMA updates and training budgets are unchanged.
-- Validate checkpoint compatibility and reproducibility.
-- Run short end-to-end GPU smoke tests for Lift and Square.
-- Benchmark runtime before scheduling full experiments.
+- [x] All four trainers (BC, deterministic ensemble, POSTBC, σ-BC) accept `--device cpu|cuda|cuda:N` (default `cpu`) and fail early if CUDA is requested but unavailable.
+- [x] Checkpoints are always saved with CPU tensors, so they load on CPU and GPU machines.
+- [x] With the default device, saved weights and bootstrap samples are bit-identical to the previous CPU scripts (tested on Lift and Square dimensions); the saved config only gains a `device` entry.
+- [x] The Square launcher passes `DEVICE` to all trainers and to DPPO; Robosuite/MuJoCo simulation stays on CPU.
+- [x] `setup_renku.sh` can install the CUDA build of PyTorch (`TORCH=cu128`).
 
-**Do not assume `device=cuda` alone is sufficient:** Existing training scripts contain explicit CPU tensor/device choices that must also be updated.
+Remaining:
+
+- [ ] Run short end-to-end GPU smoke tests (Square first).
+- [ ] Benchmark runtime before scheduling full experiments.
+- [ ] Add device selection to the Lift launchers (`run_lift_demo_ablation.sh`, `run_lift_sigma_bc_ablation.sh`) and evaluators (`evaluate_dppo_finetuned_safe.py`, `evaluate_lift_pretrained.py`), which still run on CPU.
+- [ ] Measure and document numerical differences between CPU and GPU runs.
 
 ### CPU smoke checks
 

@@ -2,13 +2,15 @@
 # Set up a fresh RenkuLab session for this project.
 #
 # Usage (from the repository root):
-#   bash scripts/setup_renku.sh
+#   bash scripts/setup_renku.sh              # CPU build of PyTorch (as for all Lift runs)
+#   TORCH=cu128 bash scripts/setup_renku.sh  # GPU session: CUDA 12.8 build of the same PyTorch version
 #
 # Safe to run more than once: steps that are already done are checked and skipped.
 #
 # Part 1 (done): external DPPO checkout at the pinned commit + our one-line patch.
 # Part 2 (done): Robomimic multi-human low-dim datasets (Lift, Square), checksum-verified.
-# Part 3 (done): Python packages from requirements-renku.txt into the active virtual environment.
+# Part 3 (done): Python packages from requirements-renku.txt into the active virtual environment
+#                (with TORCH=cu128: PyTorch from requirements-renku-cuda.txt instead).
 # Not included: OSMesa for headless rendering (only needed if MuJoCo rendering is used; see README).
 set -euo pipefail
 
@@ -25,6 +27,11 @@ PATCHED_BLOB="f2ad1aae29d001c97deb7df5b71915d7b15249eb"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 
 [[ -f "$PATCH" && -d scripts ]] || fail "Run this from the repository root."
+TORCH="${TORCH:-cpu}"   # PyTorch build for Part 3: cpu or cu128 (GPU)
+case "$TORCH" in
+  cpu | cu128) ;;
+  *) fail "TORCH must be cpu or cu128, not '$TORCH'." ;;
+esac
 
 # --- Step 1: get DPPO --------------------------------------------------------
 if [[ ! -d "$DPPO_DIR" ]]; then
@@ -99,6 +106,12 @@ done
 # Exact versions of the working Lift environment, see requirements-renku.txt.
 # Installs into the active virtual environment (on RenkuLab: /home/renku/work/.venv).
 REQUIREMENTS="requirements-renku.txt"
+CUDA_REQUIREMENTS="requirements-renku-cuda.txt"   # GPU add-on: replaces only torch/torchvision
+CUDA_MIN_FREE_GIB=7   # the CUDA build of PyTorch + CUDA libraries take 6.3 GB once installed (measured Nov 2026)
+if [[ "$TORCH" == cpu ]] && command -v nvidia-smi > /dev/null && nvidia-smi -L > /dev/null 2>&1; then
+  echo "NOTE: this session has a GPU, but TORCH=cpu installs the CPU build of PyTorch."
+  echo "      For GPU training use: TORCH=cu128 bash scripts/setup_renku.sh"
+fi
 
 python - <<'EOF' || fail "Activate the project's Python 3.9 virtual environment first (e.g. source /home/renku/work/.venv/bin/activate)."
 import sys
@@ -117,11 +130,32 @@ cmake_pin="$(grep -E '^cmake==' "$REQUIREMENTS")" || fail "No cmake pin found in
 python -m pip install --quiet --disable-pip-version-check --no-deps "$cmake_pin"
 echo "Build tool: $(cmake --version | head -n 1)"
 
-echo "Installing packages from $REQUIREMENTS (first run takes several minutes) ..."
 # --no-deps: install exactly the listed versions and nothing else. The list is complete, and without it pip would
 # add opencv-python (robosuite's declared dependency), which needs system OpenGL libraries that RenkuLab lacks and
 # clashes with opencv-python-headless (both provide the `cv2` module).
-python -m pip install --quiet --disable-pip-version-check --no-deps -r "$REQUIREMENTS"
+if [[ "$TORCH" == cpu ]]; then
+  echo "Installing packages from $REQUIREMENTS (first run takes several minutes) ..."
+  python -m pip install --quiet --disable-pip-version-check --no-deps -r "$REQUIREMENTS"
+else
+  # The CUDA packages are large: check the free space first (unless the CUDA build is already installed).
+  installed="$(python -c 'from importlib.metadata import version; print(version("torch"))' 2> /dev/null || true)"
+  if [[ "$installed" != "2.8.0+cu128" ]]; then
+    python - "$venv_bin" "$CUDA_MIN_FREE_GIB" <<'EOF' || fail "Not enough free disk space for the CUDA build of PyTorch."
+import shutil, sys
+free = shutil.disk_usage(sys.argv[1]).free / 1024**3
+print(f"Free disk space for the virtual environment: {free:.1f} GiB (need {sys.argv[2]} GiB)")
+assert free >= float(sys.argv[2])
+EOF
+  fi
+  # Same list without the CPU torch/torchvision lines and the CPU package index, plus the CUDA add-on.
+  base="$(mktemp)"; trap 'rm -f "$base"' EXIT
+  grep -vE '^(torch|torchvision)==|^--extra-index-url https://download\.pytorch\.org/whl/cpu$' "$REQUIREMENTS" > "$base"
+  (( $(wc -l < "$REQUIREMENTS") - $(wc -l < "$base") == 3 )) \
+    || fail "Expected to replace exactly 3 lines of $REQUIREMENTS (torch, torchvision, CPU index); check the file."
+  echo "Installing packages from $REQUIREMENTS with PyTorch from $CUDA_REQUIREMENTS (first run takes several minutes) ..."
+  # --no-cache-dir: a cached copy of the CUDA packages would need several GB more.
+  python -m pip install --quiet --disable-pip-version-check --no-deps --no-cache-dir -r "$base" -r "$CUDA_REQUIREMENTS"
+fi
 
 # Dependency check. The one expected message is robosuite asking for opencv-python (we use the headless build).
 problems="$(python -m pip check --disable-pip-version-check 2>&1 | grep -v '^No broken requirements' \
@@ -129,10 +163,11 @@ problems="$(python -m pip check --disable-pip-version-check 2>&1 | grep -v '^No 
 [[ -z "$problems" ]] || fail "Installed packages have conflicting requirements:"$'\n'"$problems"
 
 # Import check: the packages DPPO and our scripts need, at the expected versions.
-python - <<'EOF' || fail "Package check failed (see above)."
-import importlib
+python - "$TORCH" <<'EOF' || fail "Package check failed (see above)."
+import importlib, sys
+build = sys.argv[1]
 expected = {
-    "torch": "2.8.0+cpu", "torchvision": "0.23.0+cpu", "numpy": "2.0.2", "mujoco": "3.2.6",
+    "torch": f"2.8.0+{build}", "torchvision": f"0.23.0+{build}", "numpy": "2.0.2", "mujoco": "3.2.6",
     "robosuite": "1.5.1", "robomimic": "0.5.0", "gym": "0.26.2", "hydra": "1.3.2", "h5py": "3.14.0",
     "cv2": "4.11.0",
 }
@@ -144,5 +179,12 @@ for name, version in expected.items():
         bad.append(f"{name} {found} (expected {version})")
 if bad:
     raise SystemExit("Unexpected versions: " + ", ".join(bad))
+if build != "cpu":
+    import torch
+    if not torch.cuda.is_available():
+        raise SystemExit("CUDA build installed, but PyTorch cannot see a GPU (check nvidia-smi).")
+    x = torch.randn(256, 256, device="cuda")
+    torch.testing.assert_close((x @ x).cpu(), x.cpu() @ x.cpu(), rtol=1e-3, atol=1e-3)
+    print(f"  GPU          {torch.cuda.get_device_name(0)} (CUDA {torch.version.cuda}): test computation OK")
 EOF
 echo "OK: Python packages installed and verified."

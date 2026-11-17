@@ -18,6 +18,7 @@ from agent.dataset.sequence import StitchedSequenceDataset
 from model.diffusion.mlp_diffusion import DiffusionMLP
 from model.diffusion.diffusion import DiffusionModel
 from util.scheduler import CosineAnnealingWarmupRestarts
+from device_utils import resolve_device, to_cpu
 
 
 def main():
@@ -28,6 +29,8 @@ def main():
     parser.add_argument("--batch-size", type=int, default=64)
     parser.add_argument("--denoising-steps", type=int, default=20)
     parser.add_argument("--threads", type=int, default=2)
+    parser.add_argument("--device", type=str, default="cpu",
+                        help="cpu (default, as in all earlier runs), cuda or cuda:N.")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--output-dir", type=str, default="outputs/dppo_bc/lift")
     # Task dimensions and network architecture. Defaults are the Lift values used in all
@@ -45,12 +48,13 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     torch.set_num_threads(args.threads)
+    device = resolve_device(args.device)
 
     dataset = StitchedSequenceDataset(
         dataset_path=str(ROOT / args.dataset_path),
         horizon_steps=4,
         cond_steps=1,
-        device="cpu",
+        device=device,
     )
 
     loader = DataLoader(
@@ -88,7 +92,7 @@ def main():
         denoising_steps=args.denoising_steps,
         predict_epsilon=True,
         denoised_clip_value=1.0,
-        device="cpu",
+        device=device,
     )
 
     optimizer = torch.optim.AdamW(
@@ -186,7 +190,7 @@ def main():
     }
 
     checkpoint_path = output_dir / "bc_checkpoint.pt"
-    torch.save(checkpoint, checkpoint_path)
+    torch.save(to_cpu(checkpoint), checkpoint_path)
 
     history_path = output_dir / "training_history.json"
     history_path.write_text(json.dumps(history, indent=2))
