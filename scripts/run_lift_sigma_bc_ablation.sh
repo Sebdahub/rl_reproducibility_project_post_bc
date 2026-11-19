@@ -9,6 +9,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 SIGMA=0.1; SEED=43; EVAL_SEED=42
 METHOD=sigma_bc
+DEVICE="${DEVICE:-cpu}"
 MODE="${1:-}"; [[ $# -gt 0 ]] && shift || true
 K_ONLY=""
 while [[ $# -gt 0 ]]; do
@@ -60,11 +61,15 @@ if [[ "$MODE" == --smoke ]]; then
   UPDATES=4; EPOCH_CAP=20; ENVS=2; ITERS=3; NSTEPS=30; BATCH=60; PPO_EPOCHS=1
   EPISODES=2; SAVE_FREQ=1; WARMUP_ITERS=1; CYCLE=100
   export WANDB_MODE=disabled
-  RUN_ROOT="$ROOT/experiments/lift_sigma_bc_smoke_seed43_sigma0p1"
+  RUN_ROOT="$ROOT/experiments/lift_sigma_bc_smoke_${DEVICE//:/_}_seed43_sigma0p1"
 else
   UPDATES=21000; EPOCH_CAP=21000; ENVS=20; ITERS=100; NSTEPS=300; BATCH=6000; PPO_EPOCHS=10
   EPISODES=50; SAVE_FREQ=25; WARMUP_ITERS=2; CYCLE=100
-  RUN_ROOT="$ROOT/experiments/lift_sigma_bc_seed43_sigma0p1"
+  if [[ "$DEVICE" == "cpu" ]]; then
+    RUN_ROOT="$ROOT/experiments/lift_sigma_bc_seed43_sigma0p1"
+  else
+    RUN_ROOT="$ROOT/experiments/lift_sigma_bc_gpu_seed43_sigma0p1"
+  fi
 fi
 verify_ckpt(){
   python - "$1" "$UPDATES" "$SIGMA" <<'PY'
@@ -83,6 +88,9 @@ for K in "${K_LIST[@]}"; do
   PRETRAIN="$W/pretraining/sigma_bc"; CKPT="$PRETRAIN/sigma_bc_checkpoint.pt"
   PRE="$W/initialization/sigma_bc.pt"; FT="$W/finetuning/sigma_bc"
   SETTINGS=$(printf 'mode=%s\nk=%s\nseed=%s\nsigma=%s\nupdates=%s\nenvs=%s\niters=%s\nsteps_per_itr=%s\nbatch=%s\nppo_epochs=%s\neval_episodes=%s\nsource=%s\nstats=%s\n' "$MODE" "$K" "$SEED" "$SIGMA" "$UPDATES" "$ENVS" "$ITERS" "$NSTEPS" "$BATCH" "$PPO_EPOCHS" "$EPISODES" "$DATA" "$STATS")
+  if [[ "$DEVICE" != "cpu" ]]; then
+    SETTINGS+=$'\n'"device=$DEVICE"
+  fi
   if [[ -e "$W" && ! -f "$W/experiment_settings.txt" ]]; then fail "Unknown existing directory $W"; fi
   mkdir -p "$W"
   if [[ -f "$W/experiment_settings.txt" ]]; then
@@ -99,7 +107,7 @@ for K in "${K_LIST[@]}"; do
     python scripts/train_dppo_sigma_bc_matched.py \
       --dataset-path "$DATA" --epochs "$EPOCH_CAP" --max-updates "$UPDATES" \
       --batch-size 64 --denoising-steps 100 --threads 2 --seed "$SEED" \
-      --sigma "$SIGMA" --output-dir "$PRETRAIN" 2>&1 | tee "$W/logs/pretraining.log"
+      --sigma "$SIGMA" --device "$DEVICE" --output-dir "$PRETRAIN" 2>&1 | tee "$W/logs/pretraining.log"
     verify_ckpt "$CKPT"
     [[ -s "$PRETRAIN/training_history.json" ]] || fail 'Missing training history'
     touch "$PRETRAIN/.complete"
@@ -125,7 +133,7 @@ PY
     log "DPPO k=$K: $ITERS iterations, $ENVS envs, $NSTEPS decisions/iteration"
     args=(--config-path "$ROOT/external/dppo/cfg/robomimic/finetune/lift"
       --config-name ft_ppo_diffusion_mlp
-      device=cpu seed="$SEED" env.n_envs="$ENVS" denoising_steps=100 ft_denoising_steps=10
+      device="$DEVICE" seed="$SEED" env.n_envs="$ENVS" denoising_steps=100 ft_denoising_steps=10
       base_policy_path="$PRE" robomimic_env_cfg_path="$ROOT/configs/lift/env_meta_v15.json"
       normalization_path="$STATS" logdir="$FT"
       wandb.entity="${WANDB_ENTITY:-martin-soldani-the-university-of-sydney}"

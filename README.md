@@ -2,7 +2,7 @@
 
 University of Zurich (UZH) · Reinforcement Learning Research Project · HS 2026
 
-**Last updated: Tuesday, 10 November 2026 — Supervisor meeting** (Square and GPU status: 17 November 2026)
+**Last updated: 19 November 2026 — Lift GPU migration and σ-BC results** (Square status retained from 17 November 2026)
 
 **Deadlines:** reproducibility package, report and poster in early December 2026; poster session on 15 December 2026.
 
@@ -12,9 +12,9 @@ Our implementation uses a **deterministic ensemble** to estimate state-dependent
 
 - [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
 - **Completed:** Robomimic Lift controlled five-demonstration comparison and k=1–5 demonstration-count ablation (BC vs POSTBC, seed 43).
-- **In progress:** Fixed-noise σ-BC baseline for k=1–5.
+- **σ-BC Lift baseline:** k=1, seed 43, σ=0.1 is complete (21,000 pretraining updates, 100 DPPO iterations, five 50-episode evaluations). GPU k=2–5 is in progress.
 - **Updated priorities (supervisor meeting, 10 November):** Quantify experimental noise, repeat the Lift ablation with two additional independent seeds, implement action coverage, and analyze POSTBC suboptimality.
-- **GPU access:** Available on RenkuLab (see [Square](#6-square-comparison-on-gpu--parallel-workstream)). All four trainers and the Square launcher support GPU execution (default remains CPU); the Square pipeline passed a GPU smoke test on RenkuLab (17 November). Lift launchers and evaluators are still CPU-only.
+- **GPU access:** All four pretrained-policy trainers support CUDA. The Lift σ-BC launcher now supports `DEVICE=cuda:0`; its full GPU training and CPU evaluation pipeline has passed end-to-end for k=1. The original BC/POSTBC Lift launcher remains CPU-configured. Standard Robosuite/MuJoCo physics and the separate Lift evaluator remain CPU-based. Square GPU work is documented separately below.
 - **Parallel experiment:** Evaluate BC, POSTBC and σ-BC on Robomimic Square using GPU resources.
 - **Weights & Biases:** [POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift).
 - **Reproducible RenkuLab setup:** `bash scripts/setup_renku.sh` (GPU sessions: `TORCH=cu128 bash scripts/setup_renku.sh`).
@@ -132,6 +132,24 @@ Each checkpoint was evaluated over 50 episodes using seeds 42–91.
 The corresponding environment-interaction counts are approximately 24k, 624k, 1.224M, 1.824M and 2.4M.
 
 Pretrained evaluations correspond to zero RL interactions; checkpoint 0 may already include the first DPPO iteration.
+
+### σ-BC baseline — k=1, seed 43 (completed 19 November)
+
+The fixed-noise baseline uses σ=0.1, identical k=1 training demonstrations and normalization, training seed 43, and evaluation seeds 42–91. The completed CPU-trained σ-BC pretrained checkpoint (21,000 optimizer updates) was reused; DPPO fine-tuning ran on the A100 GPU.
+
+| DPPO checkpoint | σ-BC success (50 episodes) |
+|---:|---:|
+| 0 | 24% |
+| 25 | 38% |
+| 50 | 82% |
+| 75 | 96% |
+| 99 | 94% |
+
+The final-checkpoint success is 94% (47/50 episodes); the best observed checkpoint is 75 at 96% (48/50). These are single-training-seed results, not evidence of statistical superiority. Checkpoint 0 is recorded after the first DPPO iteration, not necessarily before reinforcement learning.
+
+For context, the existing matched k=1 BC/POSTBC final-checkpoint success rates are 92% and 78%, respectively. The comparison shares the training seed, selected demonstrations and evaluation protocol, but the σ-BC DPPO run used GPU computation whereas the historical BC/POSTBC runs used CPU computation.
+
+Artifacts: `experiments/lift_sigma_bc_gpu_seed43_sigma0p1/k1/`. These are intentionally excluded from Git. σ-BC k=2–5, seed 43, is being executed sequentially and must not be reported as complete until all checkpoints and evaluations are verified.
 
 ### Pretrained success
 
@@ -334,8 +352,8 @@ Current progress:
 - [x] Pass dataset preflight for k=1–5.
 - [x] Complete end-to-end smoke tests for k=1, 2 and 5, including short DPPO fine-tuning and evaluation.
 - [x] Complete full k=1 diffusion pretraining (21,000 updates).
-- [ ] Confirm full k=1 DPPO completion and all evaluations.
-- [ ] Complete remaining k=2–5 σ-BC experiments.
+- [x] Complete full k=1 DPPO fine-tuning on GPU and all five 50-episode evaluations (19 November).
+- [ ] Complete remaining k=2–5 σ-BC experiments (GPU batch in progress; not yet verified).
 - [ ] Compare BC, σ-BC and POSTBC learning curves and costs.
 
 σ-BC tests whether state-dependent ensemble uncertainty provides value beyond simple Gaussian action augmentation.
@@ -484,7 +502,8 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `configs/lift/bc_baseline_manifest.json` | Historical BC reference settings. |
 | `configs/finetuning/lift_cpu_20envs.yaml` | CPU reference configuration. |
 | `experiments/lift_demo_ablation_seed43/` | Completed original Lift k-ablation artifacts. |
-| `experiments/lift_sigma_bc_seed43_sigma0p1/` | σ-BC full experiment artifacts, currently in progress. |
+| `experiments/lift_sigma_bc_seed43_sigma0p1/` | Historical CPU σ-BC artifacts; k=1 pretraining complete and fine-tuning interrupted. |
+| `experiments/lift_sigma_bc_gpu_seed43_sigma0p1/` | Separate GPU σ-BC experiment artifacts; k=1 complete, k=2–5 in progress. |
 | `experiments/lift_sigma_bc_smoke_seed43_sigma0p1/` | Isolated σ-BC smoke tests. |
 | `results/figures/` | Selected figures, where committed. |
 | `external/dppo/` | Local pinned upstream DPPO checkout; ignored by Git. |
@@ -494,7 +513,7 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `requirements-renku.txt` | Pinned Python package versions (the one complete list; CPU build of PyTorch). |
 | `requirements-renku-cuda.txt` | GPU add-on: replaces only torch/torchvision with the CUDA 12.8 builds and adds the CUDA libraries. |
 
-GPU support for the Lift launchers and seed-specific output paths will be documented once implemented and tested.
+The Lift σ-BC launcher supports configurable `DEVICE`, separate GPU smoke/full output directories, and non-overwriting completion checks. The original BC/POSTBC Lift launcher still requires adaptation for new GPU training seeds. Local experimental outputs are excluded from Git.
 
 ---
 
@@ -536,7 +555,7 @@ Keep repositories and important files under `/home/renku/work/` where persistent
 
 For CPU headless rendering, OSMesa may be required. The historical `.local-apt/` and `.local-mesa/` workaround is not installed by the setup script; non-rendering simulation can work without it.
 
-### GPU migration — In progress
+### GPU migration — Partially complete
 
 GPU execution must preserve the existing CPU experiment semantics.
 
@@ -551,9 +570,20 @@ Done:
 Remaining:
 
 - [x] Square: end-to-end GPU smoke test and throughput benchmark on RenkuLab (17 November; see [Square](#6-square-comparison-on-gpu--parallel-workstream)).
-- [ ] Lift: GPU smoke test and benchmark (after adding device selection below).
-- [ ] Add device selection to the Lift launchers (`run_lift_demo_ablation.sh`, `run_lift_sigma_bc_ablation.sh`) and evaluators (`evaluate_dppo_finetuned_safe.py`, `evaluate_lift_pretrained.py`), which still run on CPU.
+- [x] Lift σ-BC: end-to-end CUDA smoke test, full k=1 fine-tuning and 50-episode checkpoint evaluations.
+- [x] Add `DEVICE` selection to `run_lift_sigma_bc_ablation.sh`, forwarding CUDA to diffusion pretraining and DPPO while retaining the existing CPU evaluator.
+- [ ] Extend the BC/POSTBC Lift launcher for GPU and independent training seeds. Consider GPU evaluation only as a separate, verified optimization.
 - [ ] Measure and document numerical differences between CPU and GPU runs.
+
+### Persistent GPU environment and measured performance
+
+The verified RenkuLab Lift GPU session uses Python 3.9.25, PyTorch 2.8.0+cu128, CUDA 12.8, MuJoCo 3.2.6, Robosuite 1.5.1 and Robomimic 0.5.0, with an A100 MIG slice exposing approximately 19.5 GiB VRAM.
+
+On the matched σ-BC k=1 DPPO configuration (20 environments, 300 rollout decisions per iteration), the historical CPU run averaged 123.5 seconds per iteration over 85 iterations; an initial four-iteration GPU sample averaged approximately 68 seconds. This corresponds to an indicative 1.82× improvement, not a controlled hardware benchmark. CPU simulation and separate evaluation remain outside CUDA.
+
+**RenkuLab persistence:** Keep both the Python interpreter and virtual environment under `/home/renku/work`, not `/home/renku/.local`, which may disappear after a session restart. The working configuration uses `/home/renku/work/.uv-python` for the interpreter and `/home/renku/work/.venv39` for dependencies. RenkuLab's inherited `PYTHONPATH` can point to Python 3.13 packages and should be cleared when activating Python 3.9. `tmux` survives terminal disconnections but does not prevent RenkuLab from pausing the compute session. Jobs are preferable for unattended runs once their environment and storage access are verified.
+
+For the σ-BC launcher, use `DEVICE=cuda:0 bash scripts/run_lift_sigma_bc_ablation.sh --preflight` for a read-only preflight. Full runs use `--full --k N`. Never start a full run into an existing incomplete training directory without inspecting and preserving it.
 
 ### CPU smoke checks
 
