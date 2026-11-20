@@ -4,8 +4,17 @@
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-BASE="$ROOT/experiments/lift_demo_ablation_seed43"
-SEED=43; DEMO_SEED=42; MEMBERS=10; UPDATES=21000; EVAL_N=50
+SEED="${SEED:-43}"
+DEVICE="${DEVICE:-cpu}"
+
+# Preserve the original CPU seed-43 path.
+# Isolate all GPU experiments from historical CPU results.
+if [[ "$DEVICE" == "cpu" ]]; then
+    BASE="$ROOT/experiments/lift_demo_ablation_seed${SEED}"
+else
+    BASE="$ROOT/experiments/lift_demo_ablation_gpu_seed${SEED}"
+fi
+DEMO_SEED=42; MEMBERS=10; UPDATES=21000; EVAL_N=50
 # Up to 21k epochs: at k=1 there may be just 1 optimizer update/epoch.
 EPOCH_CAP=21000
 RAW_SOURCE="$ROOT/data/lift/mh/low_dim_v15.hdf5"
@@ -36,6 +45,9 @@ if [[ "${1:-}" == '--prepare-only' ]]; then PREPARE_ONLY=true; shift; fi
 mkdir -p "$BASE/logs"
 CONFIG="$BASE/experiment_settings.txt"
 SETTINGS=$(printf 'seed=%s\ndemo_seed=%s\nmembers=%s\nupdates=%s\neval=%s\n' "$SEED" "$DEMO_SEED" "$MEMBERS" "$UPDATES" "$EVAL_N")
+if [[ "$DEVICE" != "cpu" ]]; then
+  SETTINGS+=$'\n'"device=$DEVICE"
+fi
 if [[ -f "$CONFIG" ]]; then
   [[ "$(cat "$CONFIG")" == "$SETTINGS" ]] || fail 'Existing experiment uses different settings'
 else
@@ -119,7 +131,7 @@ PY
   if [[ ! -f "$BC/.complete" ]]; then
     [[ ! -e "$BC/bc_checkpoint.pt" && ! -e "$BC/training_history.json" ]] || fail "Partial BC at k=$K"
     log "Pretraining BC k=$K"
-    python scripts/train_dppo_bc_matched.py --dataset-path "$NPZ" --epochs "$EPOCH_CAP" --max-updates "$UPDATES" --batch-size 64 --denoising-steps 100 --seed "$SEED" --threads 2 --output-dir "$BC"
+    python scripts/train_dppo_bc_matched.py --dataset-path "$NPZ" --epochs "$EPOCH_CAP" --max-updates "$UPDATES" --batch-size 64 --denoising-steps 100 --seed "$SEED" --threads 2 --device "$DEVICE" --output-dir "$BC"
     verify_training "$BC/bc_checkpoint.pt"
     [[ -f "$BC/training_history.json" ]] || fail 'BC training history missing'
     touch "$BC/.complete"
@@ -134,7 +146,7 @@ PY
     [[ ! -e "$C" && ! -e "$H" ]] || fail "Partial member $ID; inspect manually"
     if [[ -e "$B" ]]; then mv "$B" "$B.interrupted.$(date +%s).$$"; fi
     log "Ensemble k=$K member=$ID"
-    python scripts/train_postbc_ensemble_deterministic.py --dataset-path "$NPZ" --member "$I" --epochs 3000 --batch-size 256 --seed "$SEED" --threads 2 --output-dir "$ENS" --bootstrap-dir "$BOOT"
+    python scripts/train_postbc_ensemble_deterministic.py --dataset-path "$NPZ" --member "$I" --epochs 3000 --batch-size 256 --seed "$SEED" --threads 2 --device "$DEVICE" --output-dir "$ENS" --bootstrap-dir "$BOOT"
     [[ -f "$C" && -f "$H" && -f "$B" ]] || fail "Incomplete member $ID"
     touch "$ENS/member_${ID}.complete"
   done
@@ -142,7 +154,7 @@ PY
   if [[ ! -f "$POST/.complete" ]]; then
     [[ ! -e "$POST/postbc_checkpoint.pt" && ! -e "$POST/training_history.json" ]] || fail "Partial POSTBC at k=$K"
     log "Pretraining POSTBC k=$K"
-    python scripts/train_dppo_postbc_deterministic_matched.py --dataset-path "$NPZ" --ensemble-dir "$ENS" --ensemble-size "$MEMBERS" --alpha 0.5 --epochs "$EPOCH_CAP" --max-updates "$UPDATES" --batch-size 64 --denoising-steps 100 --seed "$SEED" --threads 2 --output-dir "$POST"
+    python scripts/train_dppo_postbc_deterministic_matched.py --dataset-path "$NPZ" --ensemble-dir "$ENS" --ensemble-size "$MEMBERS" --alpha 0.5 --epochs "$EPOCH_CAP" --max-updates "$UPDATES" --batch-size 64 --denoising-steps 100 --seed "$SEED" --threads 2 --device "$DEVICE" --output-dir "$POST"
     verify_training "$POST/postbc_checkpoint.pt"
     [[ -f "$POST/training_history.json" ]] || fail 'POSTBC history missing'
     touch "$POST/.complete"
@@ -157,7 +169,7 @@ PY
       # Always use the same DPPO settings as the controlled seed-43 run.
       args=(--config-path "$ROOT/external/dppo/cfg/robomimic/finetune/lift"
         --config-name ft_ppo_diffusion_mlp
-        device=cpu seed="$SEED" env.n_envs=20 denoising_steps=100 ft_denoising_steps=10
+        device="$DEVICE" seed="$SEED" env.n_envs=20 denoising_steps=100 ft_denoising_steps=10
         base_policy_path="$PRE" robomimic_env_cfg_path="$ROOT/configs/lift/env_meta_v15.json"
         normalization_path="$STATS" logdir="$FT"
         wandb.entity="${WANDB_ENTITY:-martin-soldani-the-university-of-sydney}"

@@ -51,6 +51,7 @@ def main():
     parser.add_argument("--mlp-dims", type=int, nargs="+", default=[512, 512, 512])
     parser.add_argument("--cond-mlp-dims", type=int, nargs="+", default=None,
                         help="Observation encoder sizes, e.g. '512 64' for Square; omit for none (Lift).")
+    parser.add_argument("--warmup-steps", type=int, default=700)
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -134,7 +135,7 @@ def main():
     scheduler = CosineAnnealingWarmupRestarts(
         optimizer,
         first_cycle_steps=args.max_updates,
-        warmup_steps=700,
+        warmup_steps=args.warmup_steps,
         max_lr=1e-4,
         min_lr=1e-5,
     )

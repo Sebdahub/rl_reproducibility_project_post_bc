@@ -7,7 +7,7 @@
 set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-SIGMA=0.1; SEED=43; EVAL_SEED=42
+SIGMA=0.1; SEED="${SEED:-43}"; EVAL_SEED=42
 METHOD=sigma_bc
 DEVICE="${DEVICE:-cpu}"
 MODE="${1:-}"; [[ $# -gt 0 ]] && shift || true
@@ -61,14 +61,14 @@ if [[ "$MODE" == --smoke ]]; then
   UPDATES=4; EPOCH_CAP=20; ENVS=2; ITERS=3; NSTEPS=30; BATCH=60; PPO_EPOCHS=1
   EPISODES=2; SAVE_FREQ=1; WARMUP_ITERS=1; CYCLE=100
   export WANDB_MODE=disabled
-  RUN_ROOT="$ROOT/experiments/lift_sigma_bc_smoke_${DEVICE//:/_}_seed43_sigma0p1"
+  RUN_ROOT="$ROOT/experiments/lift_sigma_bc_smoke_${DEVICE//:/_}_seed${SEED}_sigma0p1"
 else
   UPDATES=21000; EPOCH_CAP=21000; ENVS=20; ITERS=100; NSTEPS=300; BATCH=6000; PPO_EPOCHS=10
   EPISODES=50; SAVE_FREQ=25; WARMUP_ITERS=2; CYCLE=100
   if [[ "$DEVICE" == "cpu" ]]; then
-    RUN_ROOT="$ROOT/experiments/lift_sigma_bc_seed43_sigma0p1"
+    RUN_ROOT="$ROOT/experiments/lift_sigma_bc_seed${SEED}_sigma0p1"
   else
-    RUN_ROOT="$ROOT/experiments/lift_sigma_bc_gpu_seed43_sigma0p1"
+    RUN_ROOT="$ROOT/experiments/lift_sigma_bc_gpu_seed${SEED}_sigma0p1"
   fi
 fi
 verify_ckpt(){
