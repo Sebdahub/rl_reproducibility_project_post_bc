@@ -64,3 +64,14 @@ CLAUDE.md
 /.venv39/
 /.uv-python/
 /.local/
+
+# Local experiments, restored CPU backups and generated documentation backups
+/experiments/
+/cpu_backup_restore/
+README.md.backup_*
+/postbc_cpu_backup_*.tar.gz
+
+# Local persistent Python environments
+/.venv39/
+/.uv-python/
+/.local/

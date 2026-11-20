@@ -2,7 +2,7 @@
 
 University of Zurich (UZH) · Reinforcement Learning Research Project · HS 2026
 
-**Last updated: 19 November 2026 — Lift GPU migration and σ-BC results** (Square status retained from 17 November 2026)
+**Last updated: 20 November 2026 — Complete Lift seed-43 three-method ablation** (Square workstream status retained separately)
 
 **Deadlines:** reproducibility package, report and poster in early December 2026; poster session on 15 December 2026.
 
@@ -12,9 +12,9 @@ Our implementation uses a **deterministic ensemble** to estimate state-dependent
 
 - [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
 - **Completed:** Robomimic Lift controlled five-demonstration comparison and k=1–5 demonstration-count ablation (BC vs POSTBC, seed 43).
-- **σ-BC Lift baseline:** k=1, seed 43, σ=0.1 is complete (21,000 pretraining updates, 100 DPPO iterations, five 50-episode evaluations). GPU k=2–5 is in progress.
+- **Lift σ-BC:** Full k=1–5, seed-43 ablation complete, including 25 DPPO checkpoint evaluations. The three-method comparison has been published to W&B.
 - **Updated priorities (supervisor meeting, 10 November):** Quantify experimental noise, repeat the Lift ablation with two additional independent seeds, implement action coverage, and analyze POSTBC suboptimality.
-- **GPU access:** All four pretrained-policy trainers support CUDA. The Lift σ-BC launcher now supports `DEVICE=cuda:0`; its full GPU training and CPU evaluation pipeline has passed end-to-end for k=1. The original BC/POSTBC Lift launcher remains CPU-configured. Standard Robosuite/MuJoCo physics and the separate Lift evaluator remain CPU-based. Square GPU work is documented separately below.
+- **GPU:** All four policy/ensemble trainers support CUDA. The Lift σ-BC launcher has completed GPU pretraining and DPPO; Robosuite/MuJoCo physics and the separate Lift evaluator still run on CPU. The BC/POSTBC Lift launcher needs further GPU/multi-seed adaptation.
 - **Parallel experiment:** Evaluate BC, POSTBC and σ-BC on Robomimic Square using GPU resources.
 - **Weights & Biases:** [POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift).
 - **Reproducible RenkuLab setup:** `bash scripts/setup_renku.sh` (GPU sessions: `TORCH=cu128 bash scripts/setup_renku.sh`).
@@ -133,23 +133,91 @@ The corresponding environment-interaction counts are approximately 24k, 624k, 1.
 
 Pretrained evaluations correspond to zero RL interactions; checkpoint 0 may already include the first DPPO iteration.
 
-### σ-BC baseline — k=1, seed 43 (completed 19 November)
+### Completed three-method demonstration-count ablation (seed 43)
 
-The fixed-noise baseline uses σ=0.1, identical k=1 training demonstrations and normalization, training seed 43, and evaluation seeds 42–91. The completed CPU-trained σ-BC pretrained checkpoint (21,000 optimizer updates) was reused; DPPO fine-tuning ran on the A100 GPU.
+BC, deterministic POSTBC and fixed-noise σ-BC have now completed
+the matched k=1–5 Robomimic Lift comparison. Each checkpoint
+was evaluated over 50 episodes with evaluation seeds 42–91.
 
-| DPPO checkpoint | σ-BC success (50 episodes) |
-|---:|---:|
-| 0 | 24% |
-| 25 | 38% |
-| 50 | 82% |
-| 75 | 96% |
-| 99 | 94% |
+**Final success at DPPO checkpoint 99 (%):**
 
-The final-checkpoint success is 94% (47/50 episodes); the best observed checkpoint is 75 at 96% (48/50). These are single-training-seed results, not evidence of statistical superiority. Checkpoint 0 is recorded after the first DPPO iteration, not necessarily before reinforcement learning.
+| Demonstrations | BC | POSTBC | σ-BC |
+|---:|---:|---:|---:|
+| 1 | 92 | 78 | 94 |
+| 2 | 78 | 78 | 76 |
+| 3 | 96 | 98 | 90 |
+| 4 | 98 | 98 | 98 |
+| 5 | 98 | 92 | 94 |
 
-For context, the existing matched k=1 BC/POSTBC final-checkpoint success rates are 92% and 78%, respectively. The comparison shares the training seed, selected demonstrations and evaluation protocol, but the σ-BC DPPO run used GPU computation whereas the historical BC/POSTBC runs used CPU computation.
+**Mean success across checkpoints 0, 25, 50, 75 and 99 (%):**
 
-Artifacts: `experiments/lift_sigma_bc_gpu_seed43_sigma0p1/k1/`. These are intentionally excluded from Git. σ-BC k=2–5, seed 43, is being executed sequentially and must not be reported as complete until all checkpoints and evaluations are verified.
+| Demonstrations | BC | POSTBC | σ-BC |
+|---:|---:|---:|---:|
+| 1 | 62.4 | 55.6 | 66.8 |
+| 2 | 59.2 | 72.8 | 59.6 |
+| 3 | 77.6 | 84.8 | 72.4 |
+| 4 | 87.2 | 89.2 | 85.6 |
+| 5 | 78.4 | 71.6 | 75.6 |
+
+The checkpoint mean is a descriptive statistic, **not** the
+trapezoidal learning-curve AUC. Formal AUC should use actual
+environment-interaction coordinates and trapezoidal integration.
+
+The full σ-BC k=1 success curve was 24%, 38%, 82%, 96%, 94%.
+The best observed checkpoint was 75 (48/50 successful episodes);
+the final checkpoint achieved 47/50.
+
+**Interpretation:** POSTBC has higher mean checkpoint success for
+k=2–4, while σ-BC is stronger for k=1. Final performance often
+saturates, and no method dominates all demonstration counts.
+These are single-training-seed comparisons and do not establish
+statistical significance. Differences of one or two successful
+episodes should be interpreted cautiously.
+
+The BC/POSTBC DPPO runs were performed on CPU. The σ-BC
+DPPO runs used CUDA, with CPU-based physics simulation.
+σ-BC k=1 reused its completed CPU-pretrained checkpoint;
+k=2–5 used GPU pretraining. All methods used training seed 43,
+the same nested demonstration subsets and common evaluation seeds.
+
+All 75 checkpoint evaluations (3 methods × 5 demonstration
+counts × 5 checkpoints) are complete, representing 3,750
+evaluation episodes.
+
+**Weights & Biases:**
+[POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift).
+The comparison is published as
+`lift-seed43-bc-postbc-sigmabc-comparison`, with evaluation
+summaries and the original per-episode CSVs as a W&B artifact.
+
+**Local artifacts (excluded from Git):**
+- `experiments/lift_demo_ablation_seed43/`
+- `experiments/lift_sigma_bc_gpu_seed43_sigma0p1/`
+
+### Next experiment: two additional training seeds
+
+Repeat the complete three-method Lift ablation for training seeds
+**44 and 45**, retaining the nested demonstration subsets selected
+using demonstration seed 42.
+
+For every training seed and k=1–5:
+- BC: 21,000 diffusion optimizer updates, followed by matched DPPO.
+- σ-BC: 21,000 diffusion optimizer updates with σ=0.1, followed by matched DPPO.
+- POSTBC: 10 deterministic bootstrap ensemble members, each trained
+  for 3,000 epochs; diffusion pretraining with α=0.5 for 21,000
+  updates; followed by matched DPPO.
+- DPPO: 100 iterations, 20 environments, 300 rollout decisions
+  per environment per iteration, and the original PPO settings.
+- Evaluate checkpoints 0, 25, 50, 75 and 99 over 50 episodes
+  each, using common evaluation seeds 42–91.
+
+The two additional seeds require 30 diffusion pretrainings,
+10 ensembles, 30 DPPO runs and 7,500 evaluation episodes.
+
+Use distinct seed-specific output directories and preserve seed-43
+artifacts. The new runs aim to estimate training variability and
+paired BC/POSTBC/σ-BC differences; do not tune method hyperparameters
+against the final evaluation episodes.
 
 ### Pretrained success
 
@@ -353,8 +421,9 @@ Current progress:
 - [x] Complete end-to-end smoke tests for k=1, 2 and 5, including short DPPO fine-tuning and evaluation.
 - [x] Complete full k=1 diffusion pretraining (21,000 updates).
 - [x] Complete full k=1 DPPO fine-tuning on GPU and all five 50-episode evaluations (19 November).
-- [ ] Complete remaining k=2–5 σ-BC experiments (GPU batch in progress; not yet verified).
-- [ ] Compare BC, σ-BC and POSTBC learning curves and costs.
+- [x] Complete σ-BC k=2–5 GPU pretraining, DPPO and evaluations.
+- [x] Publish the seed-43 three-method success comparison to W&B.
+- [ ] Quantify matched learning-curve AUC, variability and computational costs.
 
 σ-BC tests whether state-dependent ensemble uncertainty provides value beyond simple Gaussian action augmentation.
 
@@ -503,7 +572,7 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `configs/finetuning/lift_cpu_20envs.yaml` | CPU reference configuration. |
 | `experiments/lift_demo_ablation_seed43/` | Completed original Lift k-ablation artifacts. |
 | `experiments/lift_sigma_bc_seed43_sigma0p1/` | Historical CPU σ-BC artifacts; k=1 pretraining complete and fine-tuning interrupted. |
-| `experiments/lift_sigma_bc_gpu_seed43_sigma0p1/` | Separate GPU σ-BC experiment artifacts; k=1 complete, k=2–5 in progress. |
+| `experiments/lift_sigma_bc_gpu_seed43_sigma0p1/` | Completed GPU σ-BC k=1–5 seed-43 experiment artifacts. |
 | `experiments/lift_sigma_bc_smoke_seed43_sigma0p1/` | Isolated σ-BC smoke tests. |
 | `results/figures/` | Selected figures, where committed. |
 | `external/dppo/` | Local pinned upstream DPPO checkout; ignored by Git. |
