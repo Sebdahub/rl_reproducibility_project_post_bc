@@ -1,0 +1,1 @@
+Interrupted by a RenkuLab session pause on 2026-11-19 ~07:59 UTC during iteration 418 of 421 (last finished iteration 417). result.pkl holds 42 evaluation rounds (up to 29.52M training steps); the final evaluation (itr 420) and final checkpoint are missing. Accepted as truncated run (no rerun).
