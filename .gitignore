@@ -75,3 +75,6 @@ README.md.backup_*
 /.venv39/
 /.uv-python/
 /.local/
+
+# W&B recovered experiment artifacts
+/recovered_artifacts/
