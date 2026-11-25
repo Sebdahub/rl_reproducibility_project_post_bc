@@ -31,6 +31,24 @@ def stop_group(proc):
 def main():
     LOGDIR.mkdir(parents=True, exist_ok=True)
     env = os.environ.copy()
+    # Load W&B credentials from RenkuLab's secret mount.
+    # Never write the API key into logs, Git or a command-line argument.
+    secret_path = Path("/secrets/wandb_api_key.txt")
+
+    if secret_path.is_file():
+        api_key = secret_path.read_text().strip()
+        if not api_key:
+            raise RuntimeError("RenkuLab W&B secret is empty")
+        env["WANDB_API_KEY"] = api_key
+        print("W&B secret loaded from RenkuLab", flush=True)
+    else:
+        # Renku secrets may appear only in newly launched sessions/jobs.
+        # Existing authenticated sessions can use ~/.netrc.
+        print(
+            "RenkuLab secret not mounted; checking existing W&B credentials",
+            flush=True,
+        )
+
     env["VIRTUAL_ENV"] = str(WORK / ".venv39")
     env["PATH"] = f"{env['VIRTUAL_ENV']}/bin:" + env["PATH"]
     env["WANDB_MODE"] = "online"
@@ -40,6 +58,23 @@ def main():
         cwd=ROOT, text=True
     ).strip()
     env["LIFT_SOURCE_COMMIT"] = commit
+
+    print("Verifying W&B authentication before GPU training", flush=True)
+    subprocess.run(
+        [
+            PYTHON, "-c",
+            "import wandb; "
+            "api=wandb.Api(timeout=30); "
+            "api=wandb.Api(); "
+            "next(iter(api.runs("
+            "'martin-soldani-the-university-of-sydney/"
+            "postbc-robomimic-lift', per_page=1)), None); "
+            "print('W&B PREFLIGHT PASSED')"
+        ],
+        cwd=ROOT,
+        env=env,
+        check=True,
+    )
 
     training = None
     monitor = None
