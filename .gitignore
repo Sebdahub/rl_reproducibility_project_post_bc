@@ -54,3 +54,27 @@ scripts/*.preflight_backup
 
 # Local Claude Code context (personal, not shared)
 CLAUDE.md
+
+# Local experimental runs, checkpoints, evaluations and restored backups
+/experiments/
+/cpu_backup_restore/
+/postbc_cpu_backup_*.tar.gz
+
+# Persistent RenkuLab Python/CUDA environments
+/.venv39/
+/.uv-python/
+/.local/
+
+# Local experiments, restored CPU backups and generated documentation backups
+/experiments/
+/cpu_backup_restore/
+README.md.backup_*
+/postbc_cpu_backup_*.tar.gz
+
+# Local persistent Python environments
+/.venv39/
+/.uv-python/
+/.local/
+
+# W&B recovered experiment artifacts
+/recovered_artifacts/
