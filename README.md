@@ -485,7 +485,7 @@ Evaluation points are DPPO's evaluation rounds; "10M" and "15M" denote the round
 |---|---|---|
 | **M1 (primary): normalized AUC 0–15M** | Trapezoidal area under the success curve from 0 to 15.12M, divided by 15.12M (= average success over the first 15M steps) | ~49% / ~28% / ~23% (coarse) |
 | M2: success at 10M and 15M | Mean of the 3 evaluations around the point (iterations 130/140/150 and 190/200/210) | 10M: 68 / 35 / 30%; 15M: 82 / 67 / 50% |
-| M3: time to threshold | First evaluation at which the 3-point moving average reaches ≥ 75% (and ≥ 50%); not reached = "> 15.1M" (or "> 30.2M") | 75%: ~12M / ~17M / ~25M |
+| M3: time to threshold | First evaluation at which the centred 3-point moving average (mean of evaluations k−1, k, k+1; defined only where both neighbours exist, so not at the first and last evaluation) reaches ≥ 75% (and ≥ 50%); reported as the training steps of evaluation k; not reached = "> 15.1M" (or "> 30.2M") | 75%: ~12M / ~17M / ~25M |
 | M4: pretrained success | Evaluation at iteration 0 (200 episodes, before RL) | 18.1 / 17.8 / 17.9% (Table 2) |
 | M5: cost | Wall-clock time of ensemble, diffusion pretraining and DPPO per method | — |
 
@@ -505,9 +505,49 @@ Decision rule for H1 and H2: **supported** if the mean paired difference is posi
 - [x] Adapt Square pretraining and DPPO fine-tuning for GPU execution (evaluation uses DPPO's built-in evaluation rounds).
 - [x] Validate the GPU setup with short smoke tests (17 November).
 - [x] Benchmark throughput and memory; use DPPO's default of 50 environments × 400 steps.
-- [ ] Run 1: long run (seed 42, 30.24M).
-- [ ] Runs 2–4: seeds 43–45 (15.12M).
-- [ ] Compute M1–M5 and plot mean ± standard error curves next to the paper's Fig. 4.
+- [x] Run 1: long run (seed 42, 30.24M; POSTBC truncated at 29.52M by a RenkuLab maintenance pause).
+- [x] Runs 2–4: seeds 43–45 (15.12M).
+- [x] Compute M1–M4, paired differences and decision rule; plot mean ± standard error curves.
+- [ ] M5 (cost) from the pipeline logs.
+
+#### Results
+
+All numbers come from `scripts/analyze_square_results.py` (no tuning after seeing results); the full tables are in `results/square/square_summary.md`, per-seed values and paired differences in the CSV files next to it. Seed 42 enters the 4-seed comparison with its first 15.12M steps only. Success in %, differences in percentage points, mean ± SE over the 4 training seeds.
+
+| Method | M1 AUC 0–15M | M2 @10M | M2 @15M | M4 pretrained | M3: reaches 75% by 15.12M |
+|---|---|---|---|---|---|
+| BC | 38.6 ± 2.1 | 53.8 ± 4.0 | 66.5 ± 6.0 | 4.5 ± 0.5 | 1 of 4 seeds |
+| POSTBC | 33.8 ± 2.5 | 46.7 ± 4.8 | 57.2 ± 5.7 | 2.9 ± 0.6 | 0 of 4 |
+| σ-BC | 30.9 ± 2.1 | 40.3 ± 3.1 | 59.3 ± 4.0 | 3.2 ± 0.9 | 0 of 4 |
+
+| Paired difference (M1) | Seeds 42 / 43 / 44 / 45 | Mean ± SE | Decision rule |
+|---|---|---|---|
+| POSTBC − BC (H1) | +1.9 / −13.0 / −0.8 / −7.0 | −4.7 ± 3.3 | inconclusive |
+| σ-BC − BC (H2) | −8.8 / −2.8 / −4.7 / −14.3 | −7.7 ± 2.5 | contradicted |
+| POSTBC − σ-BC (H2) | +10.7 / −10.2 / +3.9 / +7.2 | +2.9 ± 4.6 | inconclusive |
+
+- **H1 (PostBC > BC on M1): not supported.** The mean difference is negative, and only seed 42 shows a (small) advantage for POSTBC. With 4 seeds, a gain of the paper's size (~+26 points) would have been clearly visible; a small positive effect cannot be ruled out.
+- **H2 (BC < σ-BC < PostBC): contradicted** for its first part: σ-BC is below BC in every seed (−7.7 ± 2.5 points).
+- **H3 (comparable pretrained success): supported** (all differences < 2 SE), but all three pretrained policies succeed in only 3–5% of episodes.
+- **H4 (long run, seed 42 only): not consistent with the paper.** BC needs 19.44M steps to reach 75%, POSTBC 17.28M (ratio 1.13; paper ≈ 2), σ-BC 20.88M. AUC 0–29.52M: BC 56.5, POSTBC 59.4, σ-BC 52.4; at the end (mean of iterations 390–410) σ-BC 90.8 and POSTBC 90.0 are above BC 85.3.
+
+Variability between training seeds is large: the same method on the same 30 demonstrations ends between 40% and 75% (POSTBC) at 15.12M. Single-seed comparisons are therefore not informative on Square, just as on Lift.
+
+**Comparison with the paper (Fig. 4, values read off the plot, ±3–5 points; Table 2 for M4):**
+
+| Metric | Paper PostBC / σ-BC / BC | Ours POSTBC / σ-BC / BC |
+|---|---|---|
+| M1 AUC 0–15M | ~49 / ~28 / ~23 (coarse) | 33.8 / 30.9 / 38.6 |
+| M2 @10M | 68 / 35 / 30 | 46.7 / 40.3 / 53.8 |
+| M2 @15M | 82 / 67 / 50 | 57.2 / 59.3 / 66.5 |
+| M3 75% | ~12M / ~17M / ~25M | 17.3M / 20.9M / 19.4M (seed 42 only) |
+| M4 pretrained | 18.1 / 17.8 / 17.9 (Table 2; Fig. 4 starts near 6) | 2.9 / 3.2 / 4.5 |
+
+We do not reproduce the paper's Square DPPO result. Our BC learns much faster than the paper's BC (54% vs ~30% at 10M) and ends up ahead, while our POSTBC learns more slowly than the paper's PostBC (47% vs ~68% at 10M). Differences in our setup that could explain this (none tested): the deterministic ensemble instead of the paper's ensemble (App. D is ambiguous on this point), the 4-layer ensemble, no per-method hyperparameter sweep (the paper reports each method's best setting), our own random selection of the 30 demonstrations, and much lower pretrained success (3–5% vs ~18%). The result is a partial reproduction: the claim is testable in our setting and not confirmed there; it is not shown to be false in the paper's setting.
+
+![Square mean success curves](results/square/square_mean_success_4seeds.png)
+
+Seed-42 long run: `results/square/square_seed42_long_run.png`.
 
 **Interpretation safeguard:** Square changes task geometry, precision requirements and demonstration distributions. It is a cross-task comparison, not a controlled manipulation of difficulty alone. When Lift and Square appear in one plot (e.g. the suboptimality analysis), their AUCs come from different windows (2.4M vs 15M) and evaluation protocols and must be normalized or shown in separate panels.
 
@@ -554,6 +594,8 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `scripts/run_square_experiment.sh` | Resumable Square data preparation, BC/POSTBC/σ-BC pretraining, DPPO and evaluation pipeline; `DEVICE` selects CPU or GPU. |
 | `scripts/device_utils.py` | Shared device selection (`--device cpu/cuda`) and CPU-portable checkpoint saving for all trainers. |
 | `scripts/summarize_dppo_eval.py` | Converts built-in DPPO evaluation rounds into CSV learning curves. |
+| `scripts/analyze_square_results.py` | Square metrics M1–M4, paired differences and decision rule; writes `results/square/square_summary.md` and CSVs (numpy only). |
+| `scripts/plot_square_results.py` | Square figures: 4-seed mean ± SE curves and seed-42 long run (needs matplotlib). |
 | `scripts/square_dppo_speedtest.sh` | Square DPPO throughput benchmark. |
 | `scripts/summarize_dppo_speedtest.py` | Summarizes simulation and training timing. |
 | `scripts/smoke_test_robomimic_lift.py` | Lift environment smoke test. |
