@@ -1,0 +1,39 @@
+[2026-11-27 14:24:38] Square pipeline started (code e1ae2f8, run directory /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M)
+[2026-11-27 14:24:38] Hardware: device=cuda:0 torch=2.8.0+cu128 cuda=12.8 gpu=NVIDIA A100 80GB PCIe MIG 2g.20gb cpus=24
+[2026-11-27 14:24:38] Seed 45, methods [bc], DPPO: 151 iterations (135 training) x 50 envs x 400 steps = 10800000 training environment steps per method
+[2026-11-27 14:24:38] Selecting 30 demos (seed 42) and converting them
+Selected demonstrations: ['demo_23', 'demo_24', 'demo_26', 'demo_36', 'demo_53', 'demo_56', 'demo_108', 'demo_119', 'demo_120', 'demo_130', 'demo_133', 'demo_145', 'demo_147', 'demo_163', 'demo_178', 'demo_190', 'demo_193', 'demo_204', 'demo_208', 'demo_210', 'demo_216', 'demo_224', 'demo_230', 'demo_236', 'demo_242', 'demo_245', 'demo_272', 'demo_275', 'demo_286', 'demo_296']
+Total transitions: 8534
+Dataset saved to: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/data/selected.hdf5
+Manifest saved to: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/data/selected.json
+Selected demos: ['demo_23', 'demo_24', 'demo_26', 'demo_36', 'demo_53', 'demo_56', 'demo_108', 'demo_119', 'demo_120', 'demo_130', 'demo_133', 'demo_145', 'demo_147', 'demo_163', 'demo_178', 'demo_190', 'demo_193', 'demo_204', 'demo_208', 'demo_210', 'demo_216', 'demo_224', 'demo_230', 'demo_236', 'demo_242', 'demo_245', 'demo_272', 'demo_275', 'demo_286', 'demo_296']
+Trajectories: 30
+Transitions: 8534
+States shape: (8534, 23)
+Actions shape: (8534, 7)
+Saved: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/data/train.npz
+Normalization: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/data/normalization.npz
+Data matches /home/renku/work/rl_reproducibility_project_post_bc/configs/square/demo_selection_30_seed42.json
+[2026-11-27 14:24:40] Pretraining bc (3000 epochs)
+[2026-11-27 14:41:38] Pretraining bc complete
+Initialization OK: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/initialization/bc.pt (16 tensors match DPPO's Square actor)
+[2026-11-27 14:41:41] DPPO bc started: 151 iterations (log: logs/dppo_bc.log)
+itr    0 | env steps          0 | success 0.020
+itr   10 | env steps    720,000 | success 0.050
+itr   20 | env steps  1,440,000 | success 0.075
+itr   30 | env steps  2,160,000 | success 0.025
+itr   40 | env steps  2,880,000 | success 0.105
+itr   50 | env steps  3,600,000 | success 0.120
+itr   60 | env steps  4,320,000 | success 0.105
+itr   70 | env steps  5,040,000 | success 0.160
+itr   80 | env steps  5,760,000 | success 0.155
+itr   90 | env steps  6,480,000 | success 0.180
+itr  100 | env steps  7,200,000 | success 0.185
+itr  110 | env steps  7,920,000 | success 0.275
+itr  120 | env steps  8,640,000 | success 0.275
+itr  130 | env steps  9,360,000 | success 0.280
+itr  140 | env steps 10,080,000 | success 0.300
+itr  150 | env steps 10,800,000 | success 0.335
+Saved 16 evaluation rounds to /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/finetuning/bc/eval_summary.csv
+[2026-11-27 22:51:46] DPPO bc complete
+[2026-11-27 22:51:46] SUCCESS: methods [bc] complete. Evaluation curves: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/results/
