@@ -10,6 +10,8 @@ Implements the "Evaluation plan (fixed before the first results)" of the README 
                 reaches 50% / 75% (average at evaluation k = mean of evaluations k-1, k, k+1; only
                 defined where both neighbours exist; not reached -> "> last evaluated step")
   M4            pretrained success (iteration 0)
+  M5            cost: wall-clock time of ensemble, diffusion pretraining and DPPO per method, read from
+                each run's pipeline_log.txt (all phases run one after another on the same GPU slice)
 
 Comparisons are paired by training seed: POSTBC-BC, sigma-BC-BC, POSTBC-sigma-BC, reported per seed
 and as mean +- standard error (SE = sample std / sqrt(n)). Decision rule (H1/H2): "supported" if the
@@ -27,6 +29,8 @@ from __future__ import annotations
 
 import argparse
 import csv
+import re
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +45,8 @@ SEED_DIRS = {
     44: "seed44_15M",
     45: "seed45_15M",
 }
+# Follow-up runs (not part of the 4-seed comparison); only their cost is reported here.
+FOLLOWUP_DIRS = ("seed45_td100_10M",)
 STEPS_PER_ITR = 72_000  # 80k environment steps per iteration, 0.72M per 10 iterations (DPPO logs)
 WINDOW_ITR = 210  # 15.12M training steps
 M2_ITRS = {"10M": (130, 140, 150), "15M": (190, 200, 210)}
@@ -123,6 +129,49 @@ def seed_metrics(curve) -> dict:
     for thr in THRESHOLDS:
         m[f"M3_steps_to_{int(thr)}"] = time_to_threshold(curve, thr)
     return m
+
+
+# ---------------------------------------------------------------- cost (M5)
+
+LOG_LINE = re.compile(r"^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\] (.*)$")
+
+
+def run_cost(log_path: Path) -> dict:
+    """M5: phase durations from a launcher log (pipeline_log.txt).
+
+    Returns hours for the ensemble (None if it was not trained in this run) with the number of members
+    trained in parallel, minutes of diffusion pretraining per method, and per DPPO run the hours, the
+    number of iterations and seconds per iteration (None if the run never logged 'complete', e.g. the
+    interrupted seed-42 POSTBC run).
+    """
+    events = []
+    for line in log_path.read_text().splitlines():
+        m = LOG_LINE.match(line)
+        if m:
+            events.append((datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S"), m.group(2)))
+    member_starts = [t for t, msg in events if re.match(r"Ensemble member \d+ started", msg)]
+    ens_done = [t for t, msg in events if msg.startswith("Ensemble complete")]
+    cost = {"ensemble_h": None, "ensemble_parallel": None, "pretrain_min": {}, "dppo": {}}
+    if member_starts:
+        done = next(t for t in ens_done if t >= member_starts[-1])
+        cost["ensemble_h"] = (done - member_starts[0]).total_seconds() / 3600
+        cost["ensemble_parallel"] = max(member_starts.count(t) for t in member_starts)
+    started: dict[str, tuple[datetime, int]] = {}
+    pre_start: dict[str, datetime] = {}
+    for t, msg in events:
+        if m := re.match(r"Pretraining (\w+) \(", msg):
+            pre_start[m.group(1)] = t
+        elif m := re.match(r"Pretraining (\w+) complete", msg):
+            cost["pretrain_min"][m.group(1)] = (t - pre_start.pop(m.group(1))).total_seconds() / 60
+        elif m := re.match(r"DPPO (\w+) started: (\d+) iterations", msg):
+            started[m.group(1)] = (t, int(m.group(2)))
+        elif m := re.match(r"DPPO (\w+) complete", msg):
+            t0, n_itr = started.pop(m.group(1))
+            sec = (t - t0).total_seconds()
+            cost["dppo"][m.group(1)] = {"hours": sec / 3600, "iterations": n_itr, "sec_per_itr": sec / n_itr}
+    for method, (_, n_itr) in started.items():  # started but never completed
+        cost["dppo"][method] = {"hours": None, "iterations": n_itr, "sec_per_itr": None}
+    return cost
 
 
 # ---------------------------------------------------------------- statistics
@@ -330,11 +379,81 @@ def main() -> None:
         "POSTBC is truncated at 29.52M (iteration 410; see seed42_30M/postbc_TRUNCATED.txt), so the AUC "
         "uses the common window 0-29.52M. M3 uses each method's full curve.",
     ]
+    # --- M5: cost (wall-clock, one GPU slice, phases run one after another)
+    cost_runs = {d: run_cost(root / d / "pipeline_log.txt") for d in [*SEED_DIRS.values(), *FOLLOWUP_DIRS]}
+    cost_rows = []
+    for d, c in cost_runs.items():
+        if c["ensemble_h"] is not None:
+            cost_rows.append({"run": d, "phase": "ensemble", "method": "postbc", "hours": round(c["ensemble_h"], 3),
+                              "iterations": "", "sec_per_itr": "", "members_in_parallel": c["ensemble_parallel"]})
+        for m, minutes in c["pretrain_min"].items():
+            cost_rows.append({"run": d, "phase": "pretraining", "method": m, "hours": round(minutes / 60, 3),
+                              "iterations": "", "sec_per_itr": "", "members_in_parallel": ""})
+        for m, v in c["dppo"].items():
+            cost_rows.append({"run": d, "phase": "dppo", "method": m,
+                              "hours": "" if v["hours"] is None else round(v["hours"], 3), "iterations": v["iterations"],
+                              "sec_per_itr": "" if v["sec_per_itr"] is None else round(v["sec_per_itr"], 1),
+                              "members_in_parallel": ""})
+    with (root / "square_cost.csv").open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(cost_rows[0].keys()))
+        w.writeheader()
+        w.writerows(cost_rows)
+
+    main_costs = [cost_runs[SEED_DIRS[s]] for s in seeds]
+    out += ["", "## M5: cost (wall-clock on one A100 MIG 2g.20gb slice, 24 CPUs)", ""]
+    rows = []
+    for s in seeds:
+        c = cost_runs[SEED_DIRS[s]]
+        dppo = [c["dppo"][m] for m in METHODS]
+        rows.append([
+            s,
+            f"{c['ensemble_h']:.2f} h ({c['ensemble_parallel']} parallel)",
+            " / ".join(f"{c['pretrain_min'][m]:.0f}" for m in METHODS),
+            " / ".join("n/a" if v["hours"] is None else f"{v['hours']:.1f}" for v in dppo),
+            " / ".join("n/a" if v["sec_per_itr"] is None else f"{v['sec_per_itr']:.0f}" for v in dppo),
+            dppo[0]["iterations"],
+        ])
+    out.append(md_table(["Seed", "Ensemble (10 members)", "Pretraining min BC / POSTBC / σ-BC",
+                         "DPPO h BC / POSTBC / σ-BC", "DPPO s/iteration", "Iterations"], rows))
+    sec_itr = {m: [c["dppo"][m]["sec_per_itr"] for c in main_costs if c["dppo"][m]["sec_per_itr"] is not None]
+               for m in METHODS}
+    pre = {m: [c["pretrain_min"][m] for c in main_costs] for m in METHODS}
+    ens5 = [c["ensemble_h"] for c in main_costs if c["ensemble_parallel"] == 5]
+    rows = []
+    for m in METHODS:
+        dppo_h = np.mean(sec_itr[m]) * (WINDOW_ITR + 1) / 3600
+        ens_h = float(np.mean(ens5)) if m == "postbc" else 0.0
+        pre_h = float(np.mean(pre[m])) / 60
+        rows.append([LABELS[m], "-" if m != "postbc" else f"{ens_h:.2f}", f"{pre_h:.2f}",
+                     f"{np.mean(sec_itr[m]):.0f} (n={len(sec_itr[m])}, {min(sec_itr[m]):.0f}-{max(sec_itr[m]):.0f})",
+                     f"{dppo_h:.1f}", f"{ens_h + pre_h + dppo_h:.1f}"])
+    out.append("")
+    out.append(md_table(["Method", "Ensemble h (5 parallel)", "Pretraining h", "DPPO s/iteration (range)",
+                         f"DPPO h for {WINDOW_ITR + 1} iterations", "Total h per seed (15.12M)"], rows))
+    logged = sum(r["hours"] for r in cost_rows if r["hours"] != "" and r["run"] in SEED_DIRS.values())
+    out += [
+        "",
+        f"Sum of all logged phases of the four main runs: {logged:.0f} h. Not included: the interrupted seed-42 "
+        "POSTBC DPPO run (no end time in the pipeline log; it ran from 18 Nov 13:10 until the RenkuLab maintenance "
+        "pause on 19 Nov at about 08:00, roughly 19 h), setup, data download and idle time. DPPO time includes the "
+        "evaluation rounds (every 10th iteration, 200 episodes). Variation between runs (e.g. seed 43 POSTBC/σ-BC "
+        "~190-200 s/iteration vs ~155-165 otherwise) most likely reflects load on the shared node, not the method.",
+    ]
+    fu = []
+    for d in FOLLOWUP_DIRS:
+        c = cost_runs[d]
+        for m, v in c["dppo"].items():
+            fu.append([d, LABELS[m], f"{c['pretrain_min'][m]:.0f}", f"{v['hours']:.1f}", f"{v['sec_per_itr']:.0f}",
+                       v["iterations"]])
+    if fu:
+        out += ["", "Follow-up runs (100 denoising steps; ensemble reused, so no ensemble time):", ""]
+        out.append(md_table(["Run", "Method", "Pretraining min", "DPPO h", "DPPO s/iteration", "Iterations"], fu))
+
     (root / "square_summary.md").write_text("\n".join(out) + "\n")
     print("\n".join(out))
     print(
         f"\nWrote {root}/square_summary.md, square_metrics_per_seed.csv, "
-        "square_paired_differences.csv, square_mean_curves.csv"
+        "square_paired_differences.csv, square_mean_curves.csv, square_cost.csv"
     )
 
 
