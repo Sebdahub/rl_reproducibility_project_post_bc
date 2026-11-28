@@ -37,3 +37,30 @@ itr  150 | env steps 10,800,000 | success 0.335
 Saved 16 evaluation rounds to /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/finetuning/bc/eval_summary.csv
 [2026-11-27 22:51:46] DPPO bc complete
 [2026-11-27 22:51:46] SUCCESS: methods [bc] complete. Evaluation curves: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/results/
+[2026-11-27 23:18:31] Square pipeline started (code e1ae2f8, run directory /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M)
+[2026-11-27 23:18:31] Hardware: device=cuda:0 torch=2.8.0+cu128 cuda=12.8 gpu=NVIDIA A100 80GB PCIe MIG 2g.20gb cpus=24
+[2026-11-27 23:18:31] Seed 45, methods [postbc], DPPO: 151 iterations (135 training) x 50 envs x 400 steps = 10800000 training environment steps per method
+[2026-11-27 23:18:31] Ensemble complete (10 members)
+[2026-11-27 23:18:31] Pretraining postbc (3000 epochs)
+[2026-11-27 23:44:32] Pretraining postbc complete
+Initialization OK: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/initialization/postbc.pt (16 tensors match DPPO's Square actor)
+[2026-11-27 23:44:35] DPPO postbc started: 151 iterations (log: logs/dppo_postbc.log)
+itr    0 | env steps          0 | success 0.015
+itr   10 | env steps    720,000 | success 0.020
+itr   20 | env steps  1,440,000 | success 0.050
+itr   30 | env steps  2,160,000 | success 0.060
+itr   40 | env steps  2,880,000 | success 0.030
+itr   50 | env steps  3,600,000 | success 0.020
+itr   60 | env steps  4,320,000 | success 0.025
+itr   70 | env steps  5,040,000 | success 0.050
+itr   80 | env steps  5,760,000 | success 0.050
+itr   90 | env steps  6,480,000 | success 0.075
+itr  100 | env steps  7,200,000 | success 0.070
+itr  110 | env steps  7,920,000 | success 0.085
+itr  120 | env steps  8,640,000 | success 0.085
+itr  130 | env steps  9,360,000 | success 0.120
+itr  140 | env steps 10,080,000 | success 0.155
+itr  150 | env steps 10,800,000 | success 0.175
+Saved 16 evaluation rounds to /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/finetuning/postbc/eval_summary.csv
+[2026-11-28 08:12:18] DPPO postbc complete
+[2026-11-28 08:12:18] SUCCESS: methods [postbc] complete. Evaluation curves: /home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_td100_10M/results/
