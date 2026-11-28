@@ -5,7 +5,7 @@
 #   data      30 Square MH demos (seed 42), normalization from these demos (configs/square/demo_selection_30_seed42.json)
 #   ensemble  10 deterministic members, 3000 epochs, batch 256, hidden 1024 (4 layers, as in Lift)
 #   bc        diffusion policy, 3000 epochs, batch 256, 20 denoising steps (DENOISING), DPPO Square actor architecture
-#   postbc    same as bc, actions perturbed with ensemble covariance, alpha = 1 (paper Table 10, Square)
+#   postbc    same as bc, actions perturbed with ensemble covariance, alpha = 1 (ALPHA; paper Table 10, Square)
 #   sigma_bc  same as bc, actions perturbed with fixed Gaussian noise, sigma = 0.05 (paper Table 10, Square)
 #   dppo      per method: DPPO Square config, 50 envs x 400 decisions per iteration (DPPO default; x 4 actions =
 #             80k environment steps). Every 10th iteration (0, 10, ...) is a deterministic evaluation round with
@@ -19,14 +19,20 @@
 #   DEVICE=cuda:0 N_ITR=421 bash scripts/run_square_experiment.sh          # long run (30M steps)
 #   DEVICE=cuda:0 SEED=45 METHODS=bc DENOISING=100 N_ITR=151 bash scripts/run_square_experiment.sh
 #                                                     # paper's 100 denoising steps (DPPO still fine-tunes the last 10)
+#   DEVICE=cuda:0 SEED=45 METHODS=postbc DENOISING=100 ALPHA=0.25 N_ITR=151 \
+#     ENSEMBLE_FROM=outputs/square_30demos_seed45_15M bash scripts/run_square_experiment.sh
+#                                                     # smaller POSTBC noise, reusing an existing ensemble
 #   bash scripts/run_square_experiment.sh --preflight-only
 #   DEVICE=cuda:0 bash scripts/run_square_experiment.sh   # neural networks on the GPU (simulation stays on CPU)
 # Settings can be overridden with environment variables (see "Settings" below), e.g. for a small end-to-end test:
 #   BASE=outputs/square_smoketest EPOCHS=2 MEMBERS=2 N_ITR=3 N_STEPS=100 VAL_FREQ=2 SAVE_FREQ=1 \
 #     bash scripts/run_square_experiment.sh
 # A run directory is tied to its settings (BASE/experiment_settings.txt): other settings need another BASE.
-# The default BASE is outputs/square_30demos_seed<SEED>[_td<DENOISING>]_<steps>M (the _td part only if DENOISING is
-# not 20), so each seed, length and denoising setting gets its own directory.
+# The default BASE is outputs/square_30demos_seed<SEED>[_td<DENOISING>][_a<ALPHA>]_<steps>M (_td only if DENOISING is
+# not 20, _a only if ALPHA is not 1.0), so each seed, length, denoising and alpha setting gets its own directory.
+# ENSEMBLE_FROM=<run directory> copies that run's finished ensemble (members + bootstrap samples) instead of training
+# a new one; the training data of both runs must be identical (checked). The ensemble does not depend on
+# DENOISING or ALPHA, so this isolates their effect.
 # Do not git pull/checkout while a run is in progress: later steps would run the new code.
 #
 # Safe to rerun: finished steps are marked with .complete files and skipped; finished results are never
@@ -47,7 +53,8 @@ BATCH=256
 MAX_UPDATES=99000                   # = 3000 epochs x 33 updates; sets the learning-rate schedule length
 DENOISING="${DENOISING:-20}"        # DPPO Square default; paper Table 10 / Lift: 100. DPPO fine-tunes the last 10
 FT_DENOISING=10                     # DPPO default ft_denoising_steps
-ALPHA=1.0
+ALPHA="${ALPHA:-1.0}"              # POSTBC posterior noise weight (paper Table 10, Square: 1)
+ENSEMBLE_FROM="${ENSEMBLE_FROM:-}"  # optional: run directory whose finished ensemble is reused
 SIGMA=0.05
 THREADS="${THREADS:-8}"             # torch threads per process (8 was fastest in the speed test)
 ENS_PARALLEL="${ENS_PARALLEL:-2}"   # ensemble members trained at the same time
@@ -62,7 +69,8 @@ WANDB_ENTITY="${WANDB_ENTITY:-}"; WANDB_PROJECT="${WANDB_PROJECT:-}"
 TRAIN_ITR=$(( N_ITR - (N_ITR + VAL_FREQ - 1) / VAL_FREQ ))
 TRAIN_STEPS=$(( TRAIN_ITR * N_ENVS * N_STEPS * 4 ))
 TD_TAG=""; [[ "$DENOISING" == 20 ]] || TD_TAG="_td$DENOISING"
-BASE="${BASE:-outputs/square_30demos_seed${SEED}${TD_TAG}_$(( TRAIN_STEPS / 1000000 ))M}"; [[ "$BASE" = /* ]] || BASE="$ROOT/$BASE"
+A_TAG=""; [[ "$ALPHA" == 1.0 ]] || A_TAG="_a$ALPHA"
+BASE="${BASE:-outputs/square_30demos_seed${SEED}${TD_TAG}${A_TAG}_$(( TRAIN_STEPS / 1000000 ))M}"; [[ "$BASE" = /* ]] || BASE="$ROOT/$BASE"
 
 # Network architecture = DPPO's Square fine-tuning actor (cfg/robomimic/finetune/square/ft_ppo_diffusion_mlp.yaml).
 DIFFUSION_ARCH=(--obs-dim 23 --action-dim 7 --time-dim 32 --mlp-dims 1024 1024 1024 --cond-mlp-dims 512 64)
@@ -81,6 +89,12 @@ for f in scripts/{select_lift_demos,convert_lift_to_dppo,train_dppo_bc_matched,t
   [[ -f "$f" ]] || fail "Required file missing: $f (run scripts/setup_renku.sh first?)"
 done
 [[ "$DENOISING" =~ ^[0-9]+$ && "$DENOISING" -ge "$FT_DENOISING" ]] || fail "DENOISING must be an integer >= $FT_DENOISING"
+[[ "$ALPHA" =~ ^[0-9]+(\.[0-9]+)?$ ]] || fail "ALPHA must be a non-negative number, e.g. 0.25"
+if [[ -n "$ENSEMBLE_FROM" ]]; then
+  [[ "$ENSEMBLE_FROM" = /* ]] || ENSEMBLE_FROM="$ROOT/$ENSEMBLE_FROM"
+  [[ -f "$ENSEMBLE_FROM/data/train.npz" && -d "$ENSEMBLE_FROM/pretraining/ensemble" ]] \
+    || fail "ENSEMBLE_FROM=$ENSEMBLE_FROM has no data/train.npz or pretraining/ensemble"
+fi
 for m in $METHODS; do [[ "$m" == bc || "$m" == postbc || "$m" == sigma_bc ]] || fail "Unknown method '$m' (supported: bc postbc sigma_bc)"; done
 
 export PYTHONPATH="$ROOT/scripts:$ROOT/external/dppo${PYTHONPATH:+:$PYTHONPATH}"
@@ -170,6 +184,27 @@ PY
 # --- 2. Ensemble ---------------------------------------------------------------------------------------------------
 ENS="$BASE/pretraining/ensemble"; BOOT="$BASE/pretraining/bootstrap"
 mkdir -p "$ENS" "$BOOT" "$BASE/logs/ensemble"
+if [[ "$METHODS" == *postbc* && -n "$ENSEMBLE_FROM" ]]; then
+  # Reuse a finished ensemble: identical training data, all members complete; existing files are never overwritten.
+  python - "$ENSEMBLE_FROM/data/train.npz" "$NPZ" <<'PY' || fail "Training data of ENSEMBLE_FROM differs from this run"
+import sys
+import numpy as np
+a, b = np.load(sys.argv[1]), np.load(sys.argv[2])
+assert sorted(a.files) == sorted(b.files) and all(np.array_equal(a[k], b[k]) for k in a.files)
+PY
+  for i in $(seq 0 $((MEMBERS - 1))); do
+    id="$(printf '%03d' "$i")"
+    [[ -f "$ENS/member_$id.complete" ]] && continue
+    src="$ENSEMBLE_FROM/pretraining"
+    for f in "$src/ensemble/member_$id.pt" "$src/ensemble/member_${id}_history.json" "$src/ensemble/member_$id.complete" \
+      "$src/bootstrap/member_$id.npz"; do [[ -f "$f" ]] || fail "ENSEMBLE_FROM is missing $f"; done
+    [[ ! -e "$ENS/member_$id.pt" && ! -e "$BOOT/member_$id.npz" ]] || fail "Partial ensemble member $id in $ENS"
+    cp "$src/ensemble/member_$id.pt" "$src/ensemble/member_${id}_history.json" "$ENS/"
+    cp "$src/bootstrap/member_$id.npz" "$BOOT/"
+    touch "$ENS/member_$id.complete"
+  done
+  log "Ensemble copied from $ENSEMBLE_FROM (training data identical)"
+fi
 if [[ "$METHODS" == *postbc* ]]; then
   train_member() {
     local i="$1" id; id="$(printf '%03d' "$1")"
