@@ -455,7 +455,7 @@ Square requires more precise manipulation, potentially exposing differences that
 | Diffusion network | 3 × 512 | 3 × 1024 + observation encoder [512, 64], time dim 32 | DPPO's Square actor; width × depth as paper Table 10 |
 | Diffusion training | 21,000 updates, batch 64 | 3,000 epochs, batch 256 (99,000 updates) | Paper Table 10 |
 | Denoising steps (pretraining / DPPO fine-tuned) | 100 / 10 | 20 / 10 | DPPO Square default; **deviation from the paper's table (100) and from Lift**; 100 tested as a follow-up (see Results) |
-| Ensemble | 10 members × [512], 4 hidden layers | 10 members × [1024], 4 hidden layers, 3,000 epochs | Width as paper; **4 layers deviate from the paper's 3**: the ensemble reuses the structure of DPPO's `Gaussian_MLP` (residual body + separate output layer), whose `ResidualMLP` body only accepts an even number of hidden layers. The paper's layout (same as the diffusion policy) is available as `--layout diffusion` |
+| Ensemble | 10 members × [512], 4 hidden layers | 10 members × [1024], 4 hidden layers, 3,000 epochs | Width as paper; **4 layers deviate from the paper's 3**: the ensemble reuses the structure of DPPO's `Gaussian_MLP` (residual body + separate output layer), whose `ResidualMLP` body only accepts an even number of hidden layers. The paper's layout (same as the diffusion policy) is available as `--layout diffusion`; on seed 45 it gives slightly *larger* noise (median 0.233 vs 0.211 with the same resamples), so this deviation does not explain the POSTBC results |
 | POSTBC α | 0.5 | 1 | Paper Table 10 |
 | σ-BC σ | 0.1 | 0.05 | Paper Table 10 |
 | DPPO environments × steps | 20 × 300 | 50 × 400 (80k environment steps per iteration) | DPPO default |
@@ -561,7 +561,7 @@ We do not reproduce the paper's Square DPPO result with DPPO's default settings.
 - **They do not explain the strong PostBC.** With 100 steps, POSTBC at the paper's α = 1 is even slower (15.0%), far behind BC.
 - **POSTBC's noise is the second factor.** Our ensemble's posterior noise at α = 1 is about as large as the spread of all demonstrated actions (`scripts/measure_ensemble_spread.py`: median 0.22 in normalized units, 4.4× σ-BC's σ). With α = 0.25 (a tuning step, not the paper's Square value), POSTBC improves to 39.2% and ends slightly above BC, but stays far below the paper's PostBC (~68%).
 
-Remaining candidate explanations (not tested): the paper's per-method hyperparameter sweeps, a smaller ensemble spread on the authors' side (their data or ensemble architecture), and the robosuite/dataset version (we use robosuite 1.5.1 and the v1.5 datasets; DPPO's own Square checkpoint reaches only 25.5% in our environment instead of ~42%). The result is a partial reproduction: the claim is testable in our setting and not confirmed there; it is not shown to be false in the paper's setting.
+The ensemble depth is ruled out: a 3-hidden-layer ensemble in the paper's layout, trained on the same resamples, gives slightly larger noise (median 0.233 vs 0.211). Remaining candidate explanations (not tested): the paper's per-method hyperparameter sweeps, a smaller ensemble spread on the authors' side, and the robosuite/dataset version (we use robosuite 1.5.1 and the v1.5 datasets; DPPO's own Square checkpoint reaches only 25.5% in our environment instead of ~42%). The result is a partial reproduction: the claim is testable in our setting and not confirmed there; it is not shown to be false in the paper's setting.
 
 ![Square seed-45 follow-ups](results/square/square_seed45_followups.png)
 
