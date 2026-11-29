@@ -31,7 +31,7 @@ All three methods use a **diffusion denoising MSE objective**. The distinction i
 
 After pretraining, policies are fine-tuned with **DPPO**, using a PPO-style clipped policy objective and critic value loss.
 
-Our deterministic-ensemble POSTBC is an **investigated implementation variant**, not an architecture-exact reproduction of the original paper's Gaussian-ensemble posterior.
+Our ensemble members are **deterministic regression MLPs** trained on trajectory-level bootstrap resamples of the demonstrations. This matches the paper's Robomimic description (App. D.1: "we train an MLP to simply predict the action directly", trajectory-level bootstrap, Algorithm 3) and the first author's description in a talk ("in practice we actually just fit deterministic MLPs"). The introduction of App. D mentions a Gaussian parameterization; we did not use it. The ensemble's depth deviates from the paper (four instead of three hidden layers; see the Square configuration).
 
 ### Lift configuration
 
@@ -760,7 +760,7 @@ The k=1, k=2 and k=5 end-to-end σ-BC smoke tests have already passed in the ori
 - **Suboptimality analysis:** A precise suboptimality definition must be agreed before interpreting relationships between initialization quality and RL performance.
 - **GPU reproducibility:** GPU execution may introduce numerical differences; these should be measured and documented.
 - **Task comparability:** Square differs from Lift along several dimensions, not just difficulty.
-- **Reproduction fidelity:** Our deterministic-ensemble implementation, the 4-layer ensemble, the absence of per-method hyperparameter sweeps and the CPU/GPU-adapted training are not exact reproductions of every setting in the original paper.
+- **Reproduction fidelity:** The 4-layer ensemble, 20 instead of 100 denoising steps in the main Square runs, the absence of per-method hyperparameter sweeps, robosuite 1.5.1 with the v1.5 datasets and the CPU/GPU-adapted training are not exact reproductions of every setting in the original paper.
 - **Evaluation protocols:** Lift uses a separate evaluator with fixed evaluation seeds; Square uses DPPO's built-in evaluation, where initial states are not identical across methods.
 
 ## Updated research objective
