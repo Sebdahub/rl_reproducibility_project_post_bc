@@ -616,8 +616,8 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `scripts/summarize_dppo_eval.py` | Converts built-in DPPO evaluation rounds into CSV learning curves. |
 | `scripts/analyze_square_results.py` | Square metrics M1–M5 (M5 = cost from the pipeline logs), paired differences and decision rule; writes `results/square/square_summary.md` and CSVs (numpy only). |
 | `scripts/plot_square_results.py` | Square figures: 4-seed mean ± SE curves and seed-42 long run (needs matplotlib). |
-| `scripts/square_dppo_speedtest.sh` | Square DPPO throughput benchmark. |
-| `scripts/summarize_dppo_speedtest.py` | Summarizes simulation and training timing. |
+| `scripts/square_dppo_speedtest.sh` | One-off Square DPPO throughput benchmark (8 and 17 November) that chose 50 environments × 400 steps; not needed to reproduce the results. |
+| `scripts/summarize_dppo_speedtest.py` | Splits the benchmark's time per iteration into simulation and network training (used by the benchmark only). |
 | `scripts/smoke_test_robomimic_lift.py` | Lift environment smoke test. |
 | `scripts/test_dppo_dataset.py` | DPPO dataset validation. |
 
