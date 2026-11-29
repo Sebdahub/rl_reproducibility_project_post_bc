@@ -508,7 +508,7 @@ Decision rule for H1 and H2: **supported** if the mean paired difference is posi
 - [x] Run 1: long run (seed 42, 30.24M; POSTBC truncated at 29.52M by a RenkuLab maintenance pause).
 - [x] Runs 2–4: seeds 43–45 (15.12M).
 - [x] Compute M1–M4, paired differences and decision rule; plot mean ± standard error curves.
-- [ ] M5 (cost) from the pipeline logs.
+- [x] M5 (cost) from the pipeline logs.
 
 #### Results
 
@@ -544,6 +544,16 @@ Variability between training seeds is large: the same method on the same 30 demo
 | M4 pretrained | 18.1 / 17.8 / 17.9 (Table 2; Fig. 4 starts near 6) | 2.9 / 3.2 / 4.5 |
 
 We do not reproduce the paper's Square DPPO result. Our BC learns much faster than the paper's BC (54% vs ~30% at 10M) and ends up ahead, while our POSTBC learns more slowly than the paper's PostBC (47% vs ~68% at 10M). Differences in our setup that could explain this (none tested): the deterministic ensemble instead of the paper's ensemble (App. D is ambiguous on this point), the 4-layer ensemble, no per-method hyperparameter sweep (the paper reports each method's best setting), our own random selection of the 30 demonstrations, and much lower pretrained success (3–5% vs ~18%). The result is a partial reproduction: the claim is testable in our setting and not confirmed there; it is not shown to be false in the paper's setting.
+
+**Cost (M5):** wall-clock time on one A100 MIG slice (2g.20gb, 24 CPUs), read from the pipeline logs; all phases run one after another. Per training seed and 15.12M steps:
+
+| Method | Ensemble (10 members, 5 in parallel) | Diffusion pretraining | DPPO (211 iterations incl. evaluation rounds) | Total |
+|---|---|---|---|---|
+| BC | – | 0.3 h | 9.6 h (164 s/iteration) | 9.9 h |
+| POSTBC | 0.9 h | 0.4 h | 10.0 h (170 s/iteration) | 11.3 h |
+| σ-BC | – | 0.3 h | 9.9 h (169 s/iteration) | 10.2 h |
+
+POSTBC's extra cost is the ensemble (~1 h, about 14% more per seed); DPPO dominates for all methods and its speed does not depend on the method (variation of 155–198 s/iteration between runs reflects node load). The four main runs logged 135 h in total, plus ~19 h for the interrupted seed-42 POSTBC run. Per-run values: `results/square/square_cost.csv` and the M5 section of `results/square/square_summary.md`.
 
 ![Square mean success curves](results/square/square_mean_success_4seeds.png)
 
@@ -594,7 +604,7 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `scripts/run_square_experiment.sh` | Resumable Square data preparation, BC/POSTBC/σ-BC pretraining, DPPO and evaluation pipeline; `DEVICE` selects CPU or GPU. |
 | `scripts/device_utils.py` | Shared device selection (`--device cpu/cuda`) and CPU-portable checkpoint saving for all trainers. |
 | `scripts/summarize_dppo_eval.py` | Converts built-in DPPO evaluation rounds into CSV learning curves. |
-| `scripts/analyze_square_results.py` | Square metrics M1–M4, paired differences and decision rule; writes `results/square/square_summary.md` and CSVs (numpy only). |
+| `scripts/analyze_square_results.py` | Square metrics M1–M5 (M5 = cost from the pipeline logs), paired differences and decision rule; writes `results/square/square_summary.md` and CSVs (numpy only). |
 | `scripts/plot_square_results.py` | Square figures: 4-seed mean ± SE curves and seed-42 long run (needs matplotlib). |
 | `scripts/square_dppo_speedtest.sh` | Square DPPO throughput benchmark. |
 | `scripts/summarize_dppo_speedtest.py` | Summarizes simulation and training timing. |

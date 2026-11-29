@@ -57,3 +57,27 @@ Decision rule (M1/M2): supported = mean > 2 SE and positive in every seed; contr
 H4: steps to 75% BC / POSTBC = 1.125 (paper ≈ 2).
 
 POSTBC is truncated at 29.52M (iteration 410; see seed42_30M/postbc_TRUNCATED.txt), so the AUC uses the common window 0-29.52M. M3 uses each method's full curve.
+
+## M5: cost (wall-clock on one A100 MIG 2g.20gb slice, 24 CPUs)
+
+| Seed | Ensemble (10 members) | Pretraining min BC / POSTBC / σ-BC | DPPO h BC / POSTBC / σ-BC | DPPO s/iteration | Iterations |
+|---|---|---|---|---|---|
+| 42 | 1.53 h (2 parallel) | 18 / 26 / 18 | 18.7 / n/a / 18.1 | 160 / n/a / 155 | 421 |
+| 43 | 0.89 h (5 parallel) | 16 / 25 / 16 | 9.1 / 11.2 / 11.6 | 155 / 190 / 198 | 211 |
+| 44 | 0.95 h (5 parallel) | 19 / 26 / 20 | 10.3 / 9.3 / 9.6 | 175 / 159 / 164 | 211 |
+| 45 | 0.92 h (5 parallel) | 18 / 27 / 18 | 9.6 / 9.4 / 9.4 | 164 / 160 / 160 | 211 |
+
+| Method | Ensemble h (5 parallel) | Pretraining h | DPPO s/iteration (range) | DPPO h for 211 iterations | Total h per seed (15.12M) |
+|---|---|---|---|---|---|
+| BC | - | 0.30 | 164 (n=4, 155-175) | 9.6 | 9.9 |
+| POSTBC | 0.92 | 0.43 | 170 (n=3, 159-190) | 10.0 | 11.3 |
+| σ-BC | - | 0.30 | 169 (n=4, 155-198) | 9.9 | 10.2 |
+
+Sum of all logged phases of the four main runs: 135 h. Not included: the interrupted seed-42 POSTBC DPPO run (no end time in the pipeline log; it ran from 18 Nov 13:10 until the RenkuLab maintenance pause on 19 Nov at about 08:00, roughly 19 h), setup, data download and idle time. DPPO time includes the evaluation rounds (every 10th iteration, 200 episodes). Variation between runs (e.g. seed 43 POSTBC/σ-BC ~190-200 s/iteration vs ~155-165 otherwise) most likely reflects load on the shared node, not the method.
+
+Follow-up runs (100 denoising steps; ensemble reused, so no ensemble time):
+
+| Run | Method | Pretraining min | DPPO h | DPPO s/iteration | Iterations |
+|---|---|---|---|---|---|
+| seed45_td100_10M | BC | 17 | 8.2 | 195 | 151 |
+| seed45_td100_10M | POSTBC | 26 | 8.5 | 202 | 151 |
