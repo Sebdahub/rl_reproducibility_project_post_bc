@@ -454,8 +454,8 @@ Square requires more precise manipulation, potentially exposing differences that
 | Observations / actions | 19 / 7 | 23 / 7 | |
 | Diffusion network | 3 × 512 | 3 × 1024 + observation encoder [512, 64], time dim 32 | DPPO's Square actor; width × depth as paper Table 10 |
 | Diffusion training | 21,000 updates, batch 64 | 3,000 epochs, batch 256 (99,000 updates) | Paper Table 10 |
-| Denoising steps (pretraining / DPPO fine-tuned) | 100 / 10 | 20 / 10 | DPPO Square default; **deviation from Lift** |
-| Ensemble | 10 members × [512], 4 hidden layers | 10 members × [1024], 4 hidden layers, 3,000 epochs | Width as paper; **4 layers deviate from the paper's 3** (kept for comparability with Lift) |
+| Denoising steps (pretraining / DPPO fine-tuned) | 100 / 10 | 20 / 10 | DPPO Square default; **deviation from the paper's table (100) and from Lift**; 100 tested as a follow-up (see Results) |
+| Ensemble | 10 members × [512], 4 hidden layers | 10 members × [1024], 4 hidden layers, 3,000 epochs | Width as paper; **4 layers deviate from the paper's 3**: the ensemble reuses the structure of DPPO's `Gaussian_MLP` (residual body + separate output layer), whose `ResidualMLP` body only accepts an even number of hidden layers. The paper's layout (same as the diffusion policy) is available as `--layout diffusion` |
 | POSTBC α | 0.5 | 1 | Paper Table 10 |
 | σ-BC σ | 0.1 | 0.05 | Paper Table 10 |
 | DPPO environments × steps | 20 × 300 | 50 × 400 (80k environment steps per iteration) | DPPO default |
@@ -473,7 +473,8 @@ All three methods use identical demonstrations, normalization, architecture and 
 | Run | Training seed | Length per method | Purpose |
 |---|---|---|---|
 | 1 | 42 | 30.24M (`N_ITR=421`) | Full curves; time to 75% for all three methods (paper: BC reaches 75% only at ~25M) |
-| 2–4 | 43, 44, 45 (if time) | 15.12M (default) | Variability across training seeds in the region of the largest gap |
+| 2–4 | 43, 44, 45 | 15.12M (default) | Variability across training seeds in the region of the largest gap |
+| Follow-ups | 45 | 10.8M (`N_ITR=151`) | BC and POSTBC with 100 denoising steps (`DENOISING=100`); POSTBC with α = 0.25 (`ALPHA=0.25`). Same demonstrations, seed and POSTBC ensemble (`ENSEMBLE_FROM`) as run 4; added after the main results, not part of the pre-registered plan |
 
 Only the training seed changes between runs; the demonstrations stay fixed. DPPO's learning rates are constant (scheduler minimum = maximum) and nothing else depends on the total number of iterations, so the first 15.12M steps of the long run count as an additional seed in the 0–15M analysis. Estimated DPPO time: ~9 h per method for 15M, ~18 h for 30M, plus pretraining.
 
@@ -486,7 +487,7 @@ Evaluation points are DPPO's evaluation rounds; "10M" and "15M" denote the round
 | **M1 (primary): normalized AUC 0–15M** | Trapezoidal area under the success curve from 0 to 15.12M, divided by 15.12M (= average success over the first 15M steps) | ~49% / ~28% / ~23% (coarse) |
 | M2: success at 10M and 15M | Mean of the 3 evaluations around the point (iterations 130/140/150 and 190/200/210) | 10M: 68 / 35 / 30%; 15M: 82 / 67 / 50% |
 | M3: time to threshold | First evaluation at which the centred 3-point moving average (mean of evaluations k−1, k, k+1; defined only where both neighbours exist, so not at the first and last evaluation) reaches ≥ 75% (and ≥ 50%); reported as the training steps of evaluation k; not reached = "> 15.1M" (or "> 30.2M") | 75%: ~12M / ~17M / ~25M |
-| M4: pretrained success | Evaluation at iteration 0 (200 episodes, before RL) | 18.1 / 17.8 / 17.9% (Table 2) |
+| M4: pretrained success | Evaluation at iteration 0 (200 episodes, before RL) | ~6% for all (start of Fig. 4). *Corrected after the results: we first compared with Table 2 (~18%), but those values belong to the Best-of-N policies (300 demonstrations, action chunk 1), not the DPPO setup.* |
 | M5: cost | Wall-clock time of ensemble, diffusion pretraining and DPPO per method | — |
 
 Comparisons are paired by training seed (PostBC − BC, PostBC − σ-BC, σ-BC − BC). We report every seed's value and the mean ± standard error across seeds; with 3–4 seeds this is descriptive, not a significance test.
@@ -509,6 +510,7 @@ Decision rule for H1 and H2: **supported** if the mean paired difference is posi
 - [x] Runs 2–4: seeds 43–45 (15.12M).
 - [x] Compute M1–M4, paired differences and decision rule; plot mean ± standard error curves.
 - [x] M5 (cost) from the pipeline logs.
+- [x] Follow-ups on seed 45: 100 denoising steps (BC, POSTBC) and POSTBC with α = 0.25.
 
 #### Results
 
@@ -533,7 +535,7 @@ All numbers come from `scripts/analyze_square_results.py` (no tuning after seein
 
 Variability between training seeds is large: the same method on the same 30 demonstrations ends between 40% and 75% (POSTBC) at 15.12M. Single-seed comparisons are therefore not informative on Square, just as on Lift.
 
-**Comparison with the paper (Fig. 4, values read off the plot, ±3–5 points; Table 2 for M4):**
+**Comparison with the paper (Fig. 4, values read off the plot, ±3–5 points):**
 
 | Metric | Paper PostBC / σ-BC / BC | Ours POSTBC / σ-BC / BC |
 |---|---|---|
@@ -541,19 +543,27 @@ Variability between training seeds is large: the same method on the same 30 demo
 | M2 @10M | 68 / 35 / 30 | 46.7 / 40.3 / 53.8 |
 | M2 @15M | 82 / 67 / 50 | 57.2 / 59.3 / 66.5 |
 | M3 75% | ~12M / ~17M / ~25M | 17.3M / 20.9M / 19.4M (seed 42 only) |
-| M4 pretrained | 18.1 / 17.8 / 17.9 (Table 2; Fig. 4 starts near 6) | 2.9 / 3.2 / 4.5 |
+| M4 pretrained | ~6 for all (Fig. 4 start) | 2.9 / 3.2 / 4.5 |
 
-We do not reproduce the paper's Square DPPO result. Our BC learns much faster than the paper's BC (54% vs ~30% at 10M) and ends up ahead, while our POSTBC learns more slowly than the paper's PostBC (47% vs ~68% at 10M). Differences in our setup that could explain this (none tested): the deterministic ensemble instead of the paper's ensemble (App. D is ambiguous on this point), the 4-layer ensemble, no per-method hyperparameter sweep (the paper reports each method's best setting), our own random selection of the 30 demonstrations, and much lower pretrained success (3–5% vs ~18%). The result is a partial reproduction: the claim is testable in our setting and not confirmed there; it is not shown to be false in the paper's setting.
+We do not reproduce the paper's Square DPPO result with DPPO's default settings. Our BC learns much faster than the paper's BC (54% vs ~30% at 10M) and ends up ahead, while our POSTBC learns more slowly than the paper's PostBC (47% vs ~68% at 10M). The seed-45 follow-ups below test the two setup differences that turned out to matter.
 
-**Cost (M5):** wall-clock time on one A100 MIG slice (2g.20gb, 24 CPUs), read from the pipeline logs; all phases run one after another. Per training seed and 15.12M steps:
+**Follow-ups (seed 45 only, 0–10.8M; one seed indicates a direction, not a significant difference):**
 
-| Method | Ensemble (10 members, 5 in parallel) | Diffusion pretraining | DPPO (211 iterations incl. evaluation rounds) | Total |
+| Run | Pretrained | @5.04M | @10M | AUC 0–10.8M |
 |---|---|---|---|---|
-| BC | – | 0.3 h | 9.6 h (164 s/iteration) | 9.9 h |
-| POSTBC | 0.9 h | 0.4 h | 10.0 h (170 s/iteration) | 11.3 h |
-| σ-BC | – | 0.3 h | 9.9 h (169 s/iteration) | 10.2 h |
+| BC, 20 steps (main run) | 4.5 | 28.5 | 64.3 | 30.9 |
+| POSTBC α = 1, 20 steps (main run) | 1.5 | 28.0 | 51.7 | 28.9 |
+| BC, 100 steps | 2.0 | 16.0 | 30.5 | 16.4 |
+| POSTBC α = 1, 100 steps | 1.5 | 5.0 | 15.0 | 6.6 |
+| POSTBC α = 0.25, 100 steps | 6.5 | 17.5 | 39.2 | 19.9 |
 
-POSTBC's extra cost is the ensemble (~1 h, about 14% more per seed); DPPO dominates for all methods and its speed does not depend on the method (variation of 155–198 s/iteration between runs reflects node load). The four main runs logged 135 h in total, plus ~19 h for the interrupted seed-42 POSTBC run. Per-run values: `results/square/square_cost.csv` and the M5 section of `results/square/square_summary.md`.
+- **Denoising steps explain the strong BC.** With the 100 denoising steps of the paper's pretraining table (DPPO still fine-tunes the last 10, i.e. 10% instead of 50% of the chain), our BC learns about half as fast and matches the paper's BC (30.5% vs ~30% at 10M).
+- **They do not explain the strong PostBC.** With 100 steps, POSTBC at the paper's α = 1 is even slower (15.0%), far behind BC.
+- **POSTBC's noise is the second factor.** Our ensemble's posterior noise at α = 1 is about as large as the spread of all demonstrated actions (`scripts/measure_ensemble_spread.py`: median 0.22 in normalized units, 4.4× σ-BC's σ). With α = 0.25 (a tuning step, not the paper's Square value), POSTBC improves to 39.2% and ends slightly above BC, but stays far below the paper's PostBC (~68%).
+
+Remaining candidate explanations (not tested): the paper's per-method hyperparameter sweeps, a smaller ensemble spread on the authors' side (their data or ensemble architecture), and the robosuite/dataset version (we use robosuite 1.5.1 and the v1.5 datasets; DPPO's own Square checkpoint reaches only 25.5% in our environment instead of ~42%). The result is a partial reproduction: the claim is testable in our setting and not confirmed there; it is not shown to be false in the paper's setting.
+
+![Square seed-45 follow-ups](results/square/square_seed45_followups.png)
 
 ![Square mean success curves](results/square/square_mean_success_4seeds.png)
 
