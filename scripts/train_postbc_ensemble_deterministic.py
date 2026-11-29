@@ -26,26 +26,48 @@ from device_utils import resolve_device, to_cpu
 LIFT_ARCHITECTURE = {"obs_dim": 19, "action_dim": 7, "horizon_steps": 4, "hidden_dim": 512}
 
 
+# Network layouts (both use DPPO's ResidualMLP with Mish activations and a tanh output):
+#   gaussian_mlp (default, all runs so far): mean path of DPPO's Gaussian_MLP = ResidualMLP body with four hidden
+#       layers plus a separate output layer (in->H, residual block H->H->H, H->H, H->out). DPPO's ResidualMLP only
+#       accepts an even number of hidden layers in this body, hence four instead of the paper's three.
+#   diffusion: the layout of DPPO's diffusion policy MLP, i.e. the paper's "same architecture as the diffusion
+#       policies" (App. D.1): ResidualMLP([in, H, H, H, out]) = in->H, residual block H->H->H, H->out.
+LAYOUTS = ("gaussian_mlp", "diffusion")
+
+
 class DeterministicEnsembleMLP(nn.Module):
-    """Match the mean-prediction path of the existing Gaussian_MLP."""
+    """Deterministic action-chunk predictor for one ensemble member (layout: see LAYOUTS)."""
 
-    def __init__(self, obs_dim=19, action_dim=7, horizon_steps=4, hidden_dim=512):
+    def __init__(self, obs_dim=19, action_dim=7, horizon_steps=4, hidden_dim=512, layout="gaussian_mlp"):
         super().__init__()
+        if layout not in LAYOUTS:
+            raise ValueError(f"Unknown layout {layout!r}; expected one of {LAYOUTS}")
+        self.layout = layout
 
-        self.mlp_base = ResidualMLP(
-            [obs_dim, hidden_dim, hidden_dim, hidden_dim, hidden_dim],
-            activation_type="Mish",
-            out_activation_type="Mish",
-        )
-        self.mlp_mean = MLP(
-            [hidden_dim, action_dim * horizon_steps],
-            out_activation_type="Identity",
-        )
+        if layout == "gaussian_mlp":
+            self.mlp_base = ResidualMLP(
+                [obs_dim, hidden_dim, hidden_dim, hidden_dim, hidden_dim],
+                activation_type="Mish",
+                out_activation_type="Mish",
+            )
+            self.mlp_mean = MLP(
+                [hidden_dim, action_dim * horizon_steps],
+                out_activation_type="Identity",
+            )
+        else:
+            self.mlp = ResidualMLP(
+                [obs_dim, hidden_dim, hidden_dim, hidden_dim, action_dim * horizon_steps],
+                activation_type="Mish",
+                out_activation_type="Identity",
+            )
 
     def forward(self, cond):
         batch_size = len(cond["state"])
         state = cond["state"].reshape(batch_size, -1)
-        prediction = self.mlp_mean(self.mlp_base(state))
+        if self.layout == "gaussian_mlp":
+            prediction = self.mlp_mean(self.mlp_base(state))
+        else:
+            prediction = self.mlp(state)
         return torch.tanh(prediction)
 
 
@@ -91,6 +113,8 @@ def main():
     parser.add_argument("--obs-dim", type=int, default=19)
     parser.add_argument("--action-dim", type=int, default=7)
     parser.add_argument("--hidden-dim", type=int, default=512)
+    parser.add_argument("--layout", choices=LAYOUTS, default="gaussian_mlp",
+                        help="Network layout (see LAYOUTS). Default = the 4-hidden-layer layout of all earlier runs.")
     args = parser.parse_args()
 
     torch.set_num_threads(args.threads)
@@ -161,6 +185,8 @@ def main():
         "horizon_steps": 4,
         "hidden_dim": args.hidden_dim,
     }
+    if args.layout != "gaussian_mlp":  # earlier checkpoints have no "layout" entry (= gaussian_mlp)
+        architecture["layout"] = args.layout
     network = DeterministicEnsembleMLP(**architecture).to(device)
 
     optimizer = torch.optim.AdamW(
