@@ -3,6 +3,7 @@
 
 1. square_mean_success_4seeds.png: mean success curve +- 1 SE over seeds 42-45 (0-15.12M steps)
 2. square_seed42_long_run.png:     seed 42 curves up to 30.24M (one seed, no error band)
+3. square_seed45_followups.png:    seed 45, 20 vs 100 denoising steps and POSTBC alpha 1 vs 0.25 (one seed, 0-10.8M)
 
 Reads the raw DPPO evaluation CSVs via scripts/analyze_square_results.py (same loading and checks).
 Needs numpy + matplotlib. Usage (from the repository root):
@@ -23,6 +24,7 @@ import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from analyze_square_results import (  # noqa: E402
+    FOLLOWUP_WINDOW_ITR,
     LABELS,
     METHODS,
     SEED_DIRS,
@@ -130,13 +132,59 @@ def plot_long(root: Path, out: Path) -> None:
     plt.close(fig)
 
 
+# Paper, Fig. 4 (Square, DPPO), read off the plot (about +-3-5 points): success in % at 5M and 10M steps.
+PAPER_POINTS = {"bc": ((5.0, 10.0), (10.0, 30.0)), "postbc": ((5.0, 35.0), (10.0, 68.0))}
+
+
+def plot_followup(root: Path, out: Path) -> None:
+    panels = [
+        ("20 denoising steps (DPPO default; main runs)", [
+            ("seed45_15M", "bc", COLORS["bc"], "-", "BC"),
+            ("seed45_15M", "postbc", COLORS["postbc"], "-", "POSTBC α = 1"),
+        ]),
+        ("100 denoising steps (paper's pretraining table)", [
+            ("seed45_td100_10M", "bc", COLORS["bc"], "-", "BC"),
+            ("seed45_td100_10M", "postbc", COLORS["postbc"], (0, (4, 3)), "POSTBC α = 1"),
+            ("seed45_td100_a0.25_10M", "postbc", COLORS["postbc"], "-", "POSTBC α = 0.25"),
+        ]),
+    ]
+    xmax = FOLLOWUP_WINDOW_ITR * 72_000 / 1e6
+    fig, axes = plt.subplots(1, 2, figsize=(11, 4.6), dpi=200, sharey=True)
+    for ax, (title, lines) in zip(axes, panels):
+        ends = {}
+        for d, m, color, style, label in lines:
+            _, steps, succ = truncate(load_curve(root / d / f"{m}_eval.csv"), FOLLOWUP_WINDOW_ITR)
+            ax.plot(steps / 1e6, succ, color=color, linestyle=style, linewidth=2, label=label)
+            ends[label] = (steps[-1] / 1e6, succ[-1])
+        for m, pts in PAPER_POINTS.items():
+            ax.plot([x for x, _ in pts], [y for _, y in pts], linestyle="none", marker="o", markersize=8,
+                    markerfacecolor="white", markeredgecolor=COLORS[m], markeredgewidth=2)
+        style_axes(ax, xmax)
+        ax.set_title(title, color=INK, fontsize=12, loc="left")
+        ax.legend(loc="upper left", frameon=False, fontsize=10, labelcolor=INK)
+        for label, (x, y) in ends.items():
+            ax.annotate(f"{y:.0f}%", xy=(x, y), xytext=(4, 0), textcoords="offset points", va="center",
+                        color=INK, fontsize=10, annotation_clip=False)
+    axes[1].set_ylabel("")
+    fig.suptitle("Robomimic Square, seed 45: denoising steps and POSTBC noise weight (one seed)",
+                 color=INK, fontsize=13, x=0.01, y=0.985, ha="left")
+    fig.text(0.01, 0.01, "Same demonstrations, seed and POSTBC ensemble in all runs; 200 evaluation episodes per "
+             "point.\nHollow circles: paper Fig. 4 at 5M and 10M (BC blue, PostBC orange), read off the plot.",
+             color=INK_2, fontsize=9)
+    fig.tight_layout(rect=(0, 0.07, 0.98, 0.97))
+    fig.savefig(out, facecolor="white")
+    plt.close(fig)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--results-dir", type=Path, default=Path("results/square"))
     args = parser.parse_args()
     plot_mean(args.results_dir, args.results_dir / "square_mean_success_4seeds.png")
     plot_long(args.results_dir, args.results_dir / "square_seed42_long_run.png")
-    print(f"Wrote {args.results_dir}/square_mean_success_4seeds.png and square_seed42_long_run.png")
+    plot_followup(args.results_dir, args.results_dir / "square_seed45_followups.png")
+    print(f"Wrote {args.results_dir}/square_mean_success_4seeds.png, square_seed42_long_run.png and "
+          "square_seed45_followups.png")
 
 
 if __name__ == "__main__":
