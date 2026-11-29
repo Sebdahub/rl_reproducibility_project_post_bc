@@ -1,0 +1,31 @@
+Ensemble: /home/renku/work/rl_reproducibility_project_post_bc/outputs/ensemble_3layer_seed45/ensemble
+Run: outputs/square_30demos_seed45_15M  |  8444 training samples from 30 demos  |  10 members
+Distinct demos seen per member: [15, 19, 19, 17, 21, 19, 19, 20, 20, 22]
+
+1. POSTBC noise size (RMS std over the 28 chunk dims, normalized actions, x alpha)
+   mean 0.2441 | p10 0.1093 | median 0.2332 | p90 0.4002 | p99 0.4887
+   sigma-BC: 0.0500 everywhere -> POSTBC median / sigma = 4.66; samples with POSTBC noise > sigma: 97.5%
+
+2. Per action dimension: POSTBC noise std (mean over samples) vs spread of demo actions
+   x        noise 0.2884   demo actions std 0.2844   ratio 1.014
+   y        noise 0.2721   demo actions std 0.2353   ratio 1.156
+   z        noise 0.3061   demo actions std 0.2704   ratio 1.132
+   rot_x    noise 0.1658   demo actions std 0.1260   ratio 1.316
+   rot_y    noise 0.1414   demo actions std 0.1336   ratio 1.058
+   rot_z    noise 0.1532   demo actions std 0.1305   ratio 1.174
+   gripper  noise 0.4239   demo actions std 0.9962   ratio 0.425
+
+3. Noise by number of members that did NOT see the sample's demo (out-of-bag)
+    0 out-of-bag:   210 samples, median noise 0.0265
+    1 out-of-bag:   283 samples, median noise 0.0857
+    2 out-of-bag:  1228 samples, median noise 0.1899
+    3 out-of-bag:  2913 samples, median noise 0.2688
+    4 out-of-bag:  1832 samples, median noise 0.2208
+    5 out-of-bag:  1136 samples, median noise 0.2209
+    6 out-of-bag:   672 samples, median noise 0.2963
+    7 out-of-bag:   170 samples, median noise 0.2656
+
+   Member error vs demo action (RMS): in-bag median 0.0554, out-of-bag median 0.3782
+   Ensemble-mean error (RMS): median 0.1208
+
+Wrote outputs/ensemble_3layer_seed45/spread_3layer.json

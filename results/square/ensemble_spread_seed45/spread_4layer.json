@@ -1,0 +1,102 @@
+{
+  "run_dir": "outputs/square_30demos_seed45_15M",
+  "ensemble_dir": "/home/renku/work/rl_reproducibility_project_post_bc/outputs/square_30demos_seed45_15M/pretraining/ensemble",
+  "members": 10,
+  "alpha": 1.0,
+  "sigma_bc": 0.05,
+  "samples": 8444,
+  "trajectories": 30,
+  "trajectories_in_bag_per_member": [
+    15,
+    19,
+    19,
+    17,
+    21,
+    19,
+    19,
+    20,
+    20,
+    22
+  ],
+  "postbc_noise_rms": {
+    "mean": 0.2297491431236267,
+    "p10": 0.1145497776567936,
+    "median": 0.21138915419578552,
+    "p90": 0.3846488207578659,
+    "p99": 0.4564621168375014
+  },
+  "fraction_samples_noise_above_sigma": 0.9758408337280909,
+  "postbc_noise_std_by_action_dim": {
+    "x": 0.26460000872612,
+    "y": 0.24539999663829803,
+    "z": 0.27559998631477356,
+    "rot_x": 0.14810000360012054,
+    "rot_y": 0.1459999978542328,
+    "rot_z": 0.12809999287128448,
+    "gripper": 0.4228000044822693
+  },
+  "demo_action_std_by_action_dim": {
+    "x": 0.28439998626708984,
+    "y": 0.2353000044822693,
+    "z": 0.2703999876976013,
+    "rot_x": 0.12600000202655792,
+    "rot_y": 0.13359999656677246,
+    "rot_z": 0.13050000369548798,
+    "gripper": 0.9962000250816345
+  },
+  "noise_by_number_of_oob_members": {
+    "0": {
+      "samples": 210,
+      "median_noise_rms": 0.02306472510099411
+    },
+    "1": {
+      "samples": 283,
+      "median_noise_rms": 0.11082438379526138
+    },
+    "2": {
+      "samples": 1228,
+      "median_noise_rms": 0.1641223132610321
+    },
+    "3": {
+      "samples": 2913,
+      "median_noise_rms": 0.23798958957195282
+    },
+    "4": {
+      "samples": 1832,
+      "median_noise_rms": 0.19701384007930756
+    },
+    "5": {
+      "samples": 1136,
+      "median_noise_rms": 0.2240038812160492
+    },
+    "6": {
+      "samples": 672,
+      "median_noise_rms": 0.3511030375957489
+    },
+    "7": {
+      "samples": 170,
+      "median_noise_rms": 0.23157277703285217
+    }
+  },
+  "member_error_rms_in_bag": {
+    "mean": 0.04771239310503006,
+    "p10": 0.022604094818234444,
+    "median": 0.0370628647506237,
+    "p90": 0.06938322409987449,
+    "p99": 0.2728199774026873
+  },
+  "member_error_rms_out_of_bag": {
+    "mean": 0.4076102674007416,
+    "p10": 0.18716181963682174,
+    "median": 0.3399883657693863,
+    "p90": 0.7891735196113586,
+    "p99": 0.948702530860901
+  },
+  "ensemble_mean_error_rms": {
+    "mean": 0.12319315969944,
+    "p10": 0.05113878883421421,
+    "median": 0.10443203896284103,
+    "p90": 0.22092605084180825,
+    "p99": 0.38590129613876334
+  }
+}
