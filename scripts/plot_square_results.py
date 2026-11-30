@@ -4,6 +4,7 @@
 1. square_mean_success_4seeds.png: mean success curve +- 1 SE over seeds 42-45 (0-15.12M steps)
 2. square_seed42_long_run.png:     seed 42 curves up to 30.24M (one seed, no error band)
 3. square_seed45_followups.png:    seed 45, 20 vs 100 denoising steps and POSTBC alpha 1 vs 0.25 (one seed, 0-10.8M)
+4. square_ours_vs_paper.png:       per method, our 4-seed mean (+ seed 42 to 30M) vs the paper's Fig. 4 (read off)
 
 Reads the raw DPPO evaluation CSVs via scripts/analyze_square_results.py (same loading and checks).
 Needs numpy + matplotlib. Usage (from the repository root):
@@ -176,6 +177,54 @@ def plot_followup(root: Path, out: Path) -> None:
     plt.close(fig)
 
 
+# Paper, Fig. 4 (Square, DPPO, 5 seeds), read off the plot at 800 dpi (about +-3-5 points): (steps in M, success %).
+PAPER_CURVES = {
+    "bc": ((0, 6), (5, 10), (10, 30), (15, 50), (20, 64), (30, 81)),
+    "postbc": ((0, 6), (5, 35), (10, 68), (15, 82), (20, 93), (30, 97)),
+    "sigma_bc": ((0, 6), (5, 12), (10, 35), (15, 67), (20, 82), (30, 95)),
+}
+
+
+def plot_vs_paper(root: Path, out: Path) -> None:
+    seeds = sorted(SEED_DIRS)
+    fig, axes = plt.subplots(1, 3, figsize=(13, 4.6), dpi=200, sharey=True)
+    for ax, m in zip(axes, METHODS):
+        curves = [truncate(load_curve(root / SEED_DIRS[s] / f"{m}_eval.csv"), WINDOW_ITR) for s in seeds]
+        x = curves[0][1] / 1e6
+        y = np.stack([c[2] for c in curves])
+        mean = y.mean(axis=0)
+        se = y.std(axis=0, ddof=1) / np.sqrt(len(seeds))
+        _, steps42, succ42 = load_curve(root / SEED_DIRS[42] / f"{m}_eval.csv")
+        late = steps42 / 1e6 >= x[-1]
+        ax.plot(steps42[late] / 1e6, succ42[late], color=COLORS[m], linewidth=1.2, alpha=0.55,
+                label="Ours, seed 42 only (15-30M)")
+        ax.fill_between(x, mean - se, mean + se, color=COLORS[m], alpha=0.15, linewidth=0)
+        ax.plot(x, mean, color=COLORS[m], linewidth=2.2, label="Ours, mean ± 1 SE (4 seeds)")
+        px, py = zip(*PAPER_CURVES[m])
+        ax.plot(px, py, color=INK_2, linewidth=1.6, linestyle=(0, (4, 3)), marker="o", markersize=7,
+                markerfacecolor="white", markeredgecolor=INK_2, markeredgewidth=1.6, label="Paper Fig. 4 (read off)")
+        style_axes(ax, 30.24)
+        ax.set_title(LABELS[m], color=INK, fontsize=13, loc="left")
+        ax.legend(loc="lower right", frameon=False, fontsize=9, labelcolor=INK)
+        # Ours at 10M / 15M = M2 of the analysis: mean of the evaluations at itr 130/140/150 and 190/200/210.
+        for xm, itrs in ((10, (130, 140, 150)), (15, (190, 200, 210))):
+            ours = mean[[i // 10 for i in itrs]].mean()
+            paper = dict(PAPER_CURVES[m])[xm]
+            ax.annotate(f"{ours - paper:+.0f}", xy=(xm, max(ours, paper) + 4), ha="center",
+                        color=INK, fontsize=10)
+    for ax in axes[1:]:
+        ax.set_ylabel("")
+    fig.suptitle("Robomimic Square, DPPO fine-tuning: our runs vs the paper (numbers: ours − paper at 10M and 15M)",
+                 color=INK, fontsize=13, x=0.01, y=0.985, ha="left")
+    fig.text(0.01, 0.01, "Ours: 30 MH demos, 20 denoising steps, 200 evaluation episodes every 0.72M steps; "
+             "seed 42 alone continues to 30M (POSTBC truncated at 29.52M). Differences: 3-point means (M2).\nPaper: values read off Fig. 4 "
+             "(5 seeds, 100 train denoising steps), accuracy about ±3-5 points; lines between read-off points are "
+             "straight segments, not the paper's curve.", color=INK_2, fontsize=9)
+    fig.tight_layout(rect=(0, 0.07, 0.99, 0.97))
+    fig.savefig(out, facecolor="white")
+    plt.close(fig)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--results-dir", type=Path, default=Path("results/square"))
@@ -183,8 +232,9 @@ def main() -> None:
     plot_mean(args.results_dir, args.results_dir / "square_mean_success_4seeds.png")
     plot_long(args.results_dir, args.results_dir / "square_seed42_long_run.png")
     plot_followup(args.results_dir, args.results_dir / "square_seed45_followups.png")
-    print(f"Wrote {args.results_dir}/square_mean_success_4seeds.png, square_seed42_long_run.png and "
-          "square_seed45_followups.png")
+    plot_vs_paper(args.results_dir, args.results_dir / "square_ours_vs_paper.png")
+    print(f"Wrote {args.results_dir}/square_mean_success_4seeds.png, square_seed42_long_run.png, "
+          "square_seed45_followups.png and square_ours_vs_paper.png")
 
 
 if __name__ == "__main__":
