@@ -2,7 +2,7 @@
 
 University of Zurich (UZH) · Reinforcement Learning Research Project · HS 2026
 
-**Last updated: 20 November 2026 — Complete Lift seed-43 three-method ablation** (Square workstream status retained separately)
+**Last updated: 30 November 2026 — Complete three-seed Lift BC/POSTBC/σ-BC ablation and analysis; Square results retained**
 
 **Deadlines:** reproducibility package, report and poster in early December 2026; poster session on 15 December 2026.
 
@@ -11,10 +11,10 @@ We investigate **when, why, and at what computational cost Posterior Behavioral 
 Our implementation uses a **deterministic ensemble** to estimate state-dependent expert-action uncertainty, trains conditional diffusion policies with uncertainty-derived action perturbations, and fine-tunes them using **Diffusion Policy Policy Optimization (DPPO)**.
 
 - [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
-- **Completed:** Robomimic Lift controlled five-demonstration comparison and k=1–5 demonstration-count ablation (BC vs POSTBC, seed 43).
-- **Lift σ-BC:** Full k=1–5, seed-43 ablation complete, including 25 DPPO checkpoint evaluations. The three-method comparison has been published to W&B.
-- **Updated priorities (supervisor meeting, 10 November):** Quantify experimental noise, repeat the Lift ablation with two additional independent seeds, implement action coverage, and analyze POSTBC suboptimality.
-- **GPU:** All four policy/ensemble trainers support CUDA. The Lift σ-BC launcher has completed GPU pretraining and DPPO; Robosuite/MuJoCo physics and the separate Lift evaluator still run on CPU. The BC/POSTBC Lift launcher needs further GPU/multi-seed adaptation.
+- **Completed:** Robomimic Lift k=1–5 demonstration-count ablation across training seeds **43, 44 and 45**, comparing BC, deterministic POSTBC and fixed-noise σ-BC (225 checkpoint evaluations; 11,250 episodes). The earlier controlled five-demonstration comparison is retained separately.
+- **Lift σ-BC:** Complete for k=1–5 and all three training seeds, with the same five-checkpoint evaluation protocol as BC and POSTBC. The multi-seed results, figures, tables and per-episode records are published to W&B.
+- **Updated priorities (supervisor meeting, 10 November):** The two additional Lift training seeds and descriptive variability/AUC analysis are complete. Held-out action coverage, POSTBC suboptimality analysis and further uncertainty/cost analysis remain research priorities.
+- **GPU:** All four policy/ensemble trainers support CUDA. The seed-44/45 Lift replication completed on GPU using seed-specific experiment directories; Robosuite/MuJoCo physics and the separate Lift evaluator remain CPU-based. Historical seed-43 BC/POSTBC runs were CPU-based.
 - **Parallel experiment:** Evaluate BC, POSTBC and σ-BC on Robomimic Square using GPU resources.
 - **Weights & Biases:** [POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift).
 - **Reproducible RenkuLab setup:** `bash scripts/setup_renku.sh` (GPU sessions: `TORCH=cu128 bash scripts/setup_renku.sh`).
@@ -58,7 +58,7 @@ Our ensemble members are **deterministic regression MLPs** trained on trajectory
 | Earlier controlled seed-43 comparison | 5 | 100 | 3,000 epochs / 21,000 updates | 200 episodes/checkpoint |
 | Completed k-ablation (seed 43) | 1, 2, 3, 4, 5 (nested) | 10 | 21,000 updates per policy | 50 episodes/checkpoint |
 | σ-BC k-ablation | 1, 2, 3, 4, 5 | Not applicable | 21,000 updates per policy | 50 episodes/checkpoint |
-| Planned multi-seed Lift replication | 1, 2, 3, 4, 5 | 10 | Same matched budget | Same evaluation protocol |
+| Completed multi-seed Lift replication (seeds 44, 45) | 1, 2, 3, 4, 5 (same nested subsets) | 10 for POSTBC | 21,000 updates per policy | 50 episodes/checkpoint |
 
 The original k-ablation uses 3,000 epochs per deterministic ensemble member, α = 0.5, and matched diffusion architecture, optimizer budgets, learning-rate schedules and EMA rules.
 
@@ -92,7 +92,7 @@ python scripts/convert_lift_to_dppo.py \
 
 For k less than 5, the normalization reference is not fitted exclusively to the training subset. This should be documented when interpreting the results.
 
-For the additional training seeds, keep normalization consistent within comparisons and record exactly which demonstration-selection and normalization seeds are used.
+The additional training seeds 44 and 45 use the same nested demonstration subsets (selection seed 42) and the same normalization reference as seed 43. Consequently, between-seed variation primarily reflects training randomness, not new demonstration draws.
 
 Square uses its own task-specific reference, computed from its 30 selected demonstrations and written by the Square launcher to `<run directory>/data/normalization.npz` (identical for all Square seeds; see [Square](#6-square-comparison-on-gpu--parallel-workstream)).
 
@@ -131,7 +131,7 @@ Each checkpoint was evaluated over 50 episodes using seeds 42–91.
 
 The corresponding environment-interaction counts are approximately 24k, 624k, 1.224M, 1.824M and 2.4M.
 
-Pretrained evaluations correspond to zero RL interactions; checkpoint 0 may already include the first DPPO iteration.
+**Checkpoint-0 interpretation (verified 30 November):** `state_0.pt` is saved after DPPO iteration 0, during the two-iteration **critic-only warm-up** (`train.n_critic_warmup_itr=2`). In `external/dppo/agent/finetune/train_ppo_diffusion_agent.py`, the actor optimizer steps only when `self.itr >= self.n_critic_warmup_itr`; thus the actor receives **no PPO optimizer update** before CP0. The trainer does update the critic and calls `self.model.step()` before saving, so CP0 is not a byte-for-byte pre-DPPO snapshot of all model state. In the original seed-43 BC/POSTBC experiment, separately evaluated pretrained policies matched CP0 success results exactly. We therefore use **pretrained-policy performance (CP0)** for the three-seed success analysis, distinguishing it from an entirely untouched checkpoint. Approximate environment-interaction counts at CP0/25/50/75/99 are 24k/624k/1.224M/1.824M/2.4M; CP0 is the **zero-actor-update baseline**, not literally zero environment interactions.
 
 ### Completed three-method demonstration-count ablation (seed 43)
 
@@ -194,32 +194,63 @@ summaries and the original per-episode CSVs as a W&B artifact.
 - `experiments/lift_demo_ablation_seed43/`
 - `experiments/lift_sigma_bc_gpu_seed43_sigma0p1/`
 
-### Next experiment: two additional training seeds
+### Completed three-seed Lift replication — 30 November 2026
 
-Repeat the complete three-method Lift ablation for training seeds
-**44 and 45**, retaining the nested demonstration subsets selected
-using demonstration seed 42.
+The planned replication is **complete** for training seeds **43, 44 and 45**, demonstration counts **k=1–5**, and **BC, deterministic POSTBC and fixed-noise σ-BC**. The experiment grid comprises **45 pretraining/DPPO conditions**, **225 checkpoint evaluations** (five checkpoints per condition), and **11,250 evaluation episodes** (50 per checkpoint, common evaluation seeds 42–91). Seeds 44 and 45 contributed 30 diffusion pretrainings, 10 deterministic ensembles, 30 DPPO runs and 7,500 evaluation episodes; all finished. Each POSTBC condition uses 10 bootstrap ensemble members (3,000 epochs/member), α=0.5, and 21,000 diffusion optimizer updates; BC and σ-BC (σ=0.1) also use 21,000 diffusion updates. DPPO uses 100 iterations, 20 environments and 300 rollout decisions/environment/iteration. The same five selected expert demonstrations and nested k-subsets are used for all training seeds.
 
-For every training seed and k=1–5:
-- BC: 21,000 diffusion optimizer updates, followed by matched DPPO.
-- σ-BC: 21,000 diffusion optimizer updates with σ=0.1, followed by matched DPPO.
-- POSTBC: 10 deterministic bootstrap ensemble members, each trained
-  for 3,000 epochs; diffusion pretraining with α=0.5 for 21,000
-  updates; followed by matched DPPO.
-- DPPO: 100 iterations, 20 environments, 300 rollout decisions
-  per environment per iteration, and the original PPO settings.
-- Evaluate checkpoints 0, 25, 50, 75 and 99 over 50 episodes
-  each, using common evaluation seeds 42–91.
+**Mean success rate across three training seeds (%; CP0 is the pretrained actor baseline):**
 
-The two additional seeds require 30 diffusion pretrainings,
-10 ensembles, 30 DPPO runs and 7,500 evaluation episodes.
+| Demos | Method | CP0 | CP25 | CP50 | CP75 | CP99 | Normalized AUC |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | BC | 28.7 | 45.3 | 65.3 | 74.7 | 82.7 | 60.1 |
+| 1 | POSTBC | 30.7 | 46.0 | 58.7 | 68.0 | 76.0 | 56.3 |
+| 1 | σ-BC | 24.7 | 46.7 | 74.0 | 86.0 | 86.7 | 65.4 |
+| 2 | BC | 40.7 | 50.0 | 59.3 | 66.7 | 76.7 | 58.5 |
+| 2 | POSTBC | 62.7 | 68.7 | 70.7 | 74.7 | 82.7 | 71.6 |
+| 2 | σ-BC | 38.7 | 46.7 | 54.0 | 66.0 | 78.0 | 56.1 |
+| 3 | BC | 53.3 | 64.7 | 68.7 | 84.0 | 91.3 | 72.3 |
+| 3 | POSTBC | 60.0 | 75.3 | 84.0 | 88.7 | 93.3 | 81.1 |
+| 3 | σ-BC | 56.7 | 62.7 | 77.3 | 80.7 | 91.3 | 73.5 |
+| 4 | BC | 64.0 | 78.7 | 90.0 | 98.0 | 98.7 | 86.9 |
+| 4 | POSTBC | 71.3 | 84.0 | 90.0 | 92.7 | 98.0 | 87.8 |
+| 4 | σ-BC | 66.0 | 76.7 | 86.7 | 94.7 | 98.0 | 84.9 |
+| 5 | BC | 48.0 | 66.7 | 78.0 | 94.0 | 97.3 | 77.7 |
+| 5 | POSTBC | 42.0 | 64.7 | 77.3 | 87.3 | 91.3 | 73.8 |
+| 5 | σ-BC | 47.3 | 63.3 | 76.0 | 88.7 | 96.0 | 74.7 |
 
-Use distinct seed-specific output directories and preserve seed-43
-artifacts. The new runs aim to estimate training variability and
-paired BC/POSTBC/σ-BC differences; do not tune method hyperparameters
-against the final evaluation episodes.
+The **normalized learning-curve AUC** is trapezoidal integration of success rate across recorded checkpoints 0, 25, 50, 75 and 99, divided by the checkpoint-index span (99); the equally spaced DPPO rollout budget makes this proportional to the recorded environment-interaction axis, up to its initial offset. This is **not** the unweighted arithmetic mean of checkpoint success rates. AUC is computed for each training seed first, then summarized across seeds. The table rounds three-seed means to one decimal; use the published CSVs for unrounded values and sample standard deviations (SD, `ddof=1`).
 
-### Pretrained success
+**Paired POSTBC minus BC differences in three-seed means (percentage points):**
+
+| Demos | Pretrained CP0 | Final CP99 | Normalized AUC |
+|---:|---:|---:|---:|
+| 1 | +2.0 | −6.7 | −3.8 |
+| 2 | +22.0 | +6.0 | +13.1 |
+| 3 | +6.7 | +2.0 | +8.8 |
+| 4 | +7.3 | −0.7 | +0.9 |
+| 5 | −6.0 | −6.0 | −3.9 |
+
+At **k=2**, POSTBC has the clearest advantage (CP0 +22.0 pp; AUC +13.1 pp; CP99 +6.0 pp), but much of the AUC gap is already present at initialization, so it must not be described as a demonstrated faster **post-initialization learning rate**. At **k=3**, POSTBC improves AUC by +8.8 pp and final success by +2.0 pp. At **k=1**, σ-BC has the highest AUC (65.4%) and final success (86.7%). At **k=4**, all methods approach the Lift success ceiling (98–99% at CP99); at **k=5**, BC has the highest final success (97.3%) and AUC (77.7%). The pattern is not monotonic in demonstration count.
+
+**Training-seed variability matters.** At k=1, final POSTBC−BC differences for seeds 43/44/45 are −14/+16/−22 pp. At k=2 they are 0/+10/+8 pp, and at k=3 they are +2/−2/+6 pp. Three training seeds and 50 evaluation episodes per checkpoint are insufficient to establish statistical significance or robust method superiority. Common evaluation seeds support paired comparisons but do not eliminate rollout stochasticity or training-seed uncertainty. We report the per-seed observations, mean and sample SD rather than treating all 11,250 episodes as independent training replicates.
+
+**Reproduction caveats:** The deterministic POSTBC ensemble uses **four 512-wide hidden layers**, rather than the paper's three-layer ensemble, due to the implementation's ResidualMLP even-layer requirement. The diffusion policy uses three 512-wide hidden layers. The bootstrap ensemble member seeds for neighboring training seeds overlap (`training_seed + member_index`), and demonstration subsets are held fixed. Thus the three training seeds do **not** constitute independent demonstration draws, and ensemble-member RNG streams are not completely disjoint across adjacent runs. Seed-43 BC/POSTBC training was CPU-based while later runs used GPU; hardware numerical effects have not been isolated. No method-specific hyperparameter tuning was performed on evaluation outcomes.
+
+**Published analysis (30 November):** [W&B — three-seed Lift comparison](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift/runs/yqyb6k7a), run `all_43_44_45_ablations_ckpt0_25_50_75_99`, group `lift_multiseed_ablations`. Includes **14 figures** (five mean±SD learning curves, five per-seed curves, CP0 pretrained performance, CP99 final success, normalized AUC and CP0→CP99 improvement), tables with **225 checkpoint rows**, **45 per-seed AUC rows**, **75 checkpoint mean/SD rows**, and **11,250 per-episode rows**. The versioned W&B artifact is `all_43_44_45_ablations_ckpt0_25_50_75_99:v0`. The published plot filename `pretrained_t0.png` refers specifically to CP0 as defined above.
+
+**Local analysis outputs (not necessarily tracked by Git):**
+
+- `/home/renku/work/lift_results_export/three_seed_analysis/all_episode_results.csv`
+- `/home/renku/work/lift_results_export/three_seed_analysis/checkpoint_summary_by_seed.csv`
+- `/home/renku/work/lift_results_export/three_seed_analysis/three_seed_learning_curves.csv`
+- `/home/renku/work/lift_results_export/three_seed_analysis/three_seed_comparison.csv`
+- `/home/renku/work/lift_results_export/three_seed_analysis/wandb_publication/{checkpoint_by_seed.csv,auc_by_seed.csv,checkpoint_mean_sd.csv}`
+- `/home/renku/work/lift_results_export/three_seed_analysis/wandb_publication/*.png`
+- `/home/renku/work/lift_results_export/publish_three_seed_analysis.py` (publication script; currently outside the repository)
+
+Seed-44/45 source evaluation CSVs are under `experiments/lift_demo_ablation_gpu_seed{44,45}/k{k}/evaluation/{bc,postbc}/state_{cp}/` and `experiments/lift_sigma_bc_gpu_seed{44,45}_sigma0p1/k{k}/evaluation/sigma_bc/state_{cp}/`. Recovered seed-43 evaluation CSVs are under `/home/renku/work/lift_results_export/seed43/`. Checkpoints and raw experiment outputs remain outside Git. The historical seed-43 three-method comparison is preserved above; it should not be mistaken for a separate additional training seed.
+
+### Pretrained success (seed 43; separately evaluated and matched to CP0)
 
 | Demos | BC | POSTBC | POSTBC − BC |
 |---:|---:|---:|---:|
@@ -229,36 +260,9 @@ against the final evaluation episodes.
 | 4 | 68% | 78% | +10 pp |
 | 5 | 54% | 40% | −14 pp |
 
-### Current interpretation
+### Current interpretation — updated 30 November 2026
 
-POSTBC produces stronger pretrained policies for k=2–4 but does not consistently outperform BC after RL fine-tuning.
-
-The average success across the five recorded checkpoints and all k conditions is:
-
-- **BC:** 73.0%.
-- **POSTBC:** 74.8%.
-- **Difference:** +1.8 percentage points for POSTBC.
-
-This is a descriptive comparison, not a statistically significant result or a formal learning-curve AUC.
-
-Several settings reach 96–98% final success, indicating potential saturation of Lift.
-
-The results suggest that POSTBC can sometimes improve initialization, but **we cannot yet establish whether its observed advantages represent genuine effects or experimental variability**.
-
-This uncertainty is the main motivation for the updated research plan following the 10 November supervisor meeting.
-
-### Results and artifacts
-
-[Weights & Biases — POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift)
-
-Local results:
-
-- `experiments/lift_demo_ablation_seed43/k{k}/evaluation/{bc,postbc}/state_{0,25,50,75,99}/evaluation_50episodes.csv`
-- `experiments/lift_demo_ablation_seed43/pretrained_evaluation/k{k}/{bc,postbc}/evaluation_50episodes.csv`
-
-Analysis runs may appear under `demo-count-ablation-seed43-analysis` or `lift-demo-ablation-pretrained-and-dppo-analysis`, if uploaded. Verify W&B plot availability before referencing specific charts.
-
-Experiment directories, checkpoints and raw datasets are not tracked in Git.
+The earlier single-seed conclusion (BC 73.0%, POSTBC 74.8% unweighted mean checkpoint success across k; +1.8 pp) remains historical context **only**. It is superseded for the main Lift comparison by the three-training-seed AUC, final-success and variability results above. POSTBC can improve pretrained initialization and sample-efficiency AUC in some low-demonstration regimes (particularly k=2–3), but no method dominates all k values. The evidence does not establish a statistically significant general POSTBC advantage. Further work should test action coverage and pretrained suboptimality as potential explanations and examine generalization beyond the fixed Lift demonstration subsets.
 
 ### Earlier controlled seed-43 experiment
 
@@ -282,7 +286,7 @@ Historical results are documented in `results/postbc_lift_pretraining.md`, where
 
 ## Research roadmap — Supervisor meeting, Tuesday 10 November 2026
 
-**Supervisor direction:** Once GPU resources become available, prioritize establishing whether POSTBC provides a reliable and explainable advantage over BC. Our current single-seed results are insufficient for a strong conclusion.
+**Supervisor direction (10 November):** Prioritize establishing whether POSTBC provides a reliable and explainable advantage over BC. **Status at 30 November:** the three-seed Lift replication and descriptive AUC/variability analysis are complete; further uncertainty, coverage and explanatory analysis remain.
 
 The central next steps are:
 
@@ -292,7 +296,7 @@ Investigate how much of the observed BC/POSTBC performance differences can be ex
 
 The k=1 learning curve is a useful starting point because both methods had identical pretrained success (26%), but their subsequent DPPO learning curves differed substantially.
 
-Planned analysis:
+Analysis completed in part (three-seed means, sample SD, per-seed curves, normalized AUC and common-seed comparisons); remaining deeper uncertainty analysis:
 
 - Examine checkpoint-to-checkpoint fluctuations and non-monotonic learning curves.
 - Distinguish **evaluation noise** (finite evaluation episodes) from **training variability** (random initialization, demonstrations, diffusion sampling and RL interactions).
@@ -303,15 +307,15 @@ Planned analysis:
 
 The k=1 curve can motivate the analysis, but **one run cannot quantify between-training-seed variance**. Independent repetitions are necessary.
 
-**Deliverable:** A defensible uncertainty analysis explaining how much confidence we should place in the current performance differences.
+**Status:** Multi-seed descriptive results and sample SD are published (30 November); formal interval estimates, paired per-episode analysis and sensitivity to demonstration selection remain.
 
 ### 2. Repeat the Lift k=1–5 ablation with two additional seeds — High priority
 
-The supervisor recommended **two additional independent training seeds**, ideally on GPU.
+**Completed 30 November:** Training seeds **44 and 45** were added to the original seed 43, on GPU for the new runs.
 
-Together with our completed seed-43 experiment, this would produce three training seeds for the Lift BC/POSTBC comparison.
+Together with seed 43, this provides three training seeds for the complete Lift BC/POSTBC/σ-BC comparison.
 
-Planned configuration:
+Completed configuration:
 
 - Repeat k=1, 2, 3, 4 and 5.
 - Train BC and deterministic POSTBC for every k.
@@ -325,7 +329,7 @@ Planned configuration:
 
 If demonstration subsets change between seeds, report this explicitly because the results then reflect both optimization randomness and demonstration-selection variability.
 
-**GPU adaptation required:**
+**GPU adaptation completed for the seed-44/45 replication:**
 
 - Make training device selection configurable (`cpu`/`cuda`).
 - Update BC, POSTBC ensemble and diffusion-pretraining scripts.
@@ -335,9 +339,9 @@ If demonstration subsets change between seeds, report this explicitly because th
 - Smoke-test the full pipeline before expensive runs.
 - Keep architectural and experimental hyperparameters matched to the CPU runs.
 
-The goal is to **compare mean learning curves and uncertainty across independent seeds**, rather than relying on individual seed-43 outcomes.
+**Outcome:** Mean learning curves, per-seed curves and sample SD across three training seeds are published. They show substantial variation and no universal winner; see the 30 November results above.
 
-The additional experiments should be interpreted alongside the existing run, with any hardware-related differences documented.
+The additional experiments are interpreted alongside the existing run; CPU-versus-GPU numerical effects have not been isolated.
 
 ### 3. Action-coverage metric — High priority
 
@@ -396,7 +400,7 @@ Planned plots:
 
 Before implementing the analysis, agree on the exact definition of suboptimality, the performance metric on the y-axis and the role of pretrained BC quality. Otherwise, the interpretation could be ambiguous.
 
-### 5. Fixed-noise σ-BC baseline — In progress
+### 5. Fixed-noise σ-BC baseline — Three-seed experiment complete
 
 We implemented σ-BC as a matched diffusion-policy baseline with fixed, state-independent action noise:
 
@@ -423,7 +427,8 @@ Current progress:
 - [x] Complete full k=1 DPPO fine-tuning on GPU and all five 50-episode evaluations (19 November).
 - [x] Complete σ-BC k=2–5 GPU pretraining, DPPO and evaluations.
 - [x] Publish the seed-43 three-method success comparison to W&B.
-- [ ] Quantify matched learning-curve AUC, variability and computational costs.
+- [x] Quantify matched three-seed learning-curve AUC and descriptive training-seed variability (30 November).
+- [ ] Complete matched computational-cost analysis and deeper uncertainty estimates.
 
 σ-BC tests whether state-dependent ensemble uncertainty provides value beyond simple Gaussian action augmentation.
 
@@ -618,6 +623,7 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `scripts/plot_square_results.py` | Square figures: 4-seed mean ± SE curves and seed-42 long run (needs matplotlib). |
 | `scripts/measure_ensemble_spread.py` | Size and structure of the POSTBC ensemble noise for a run (read-only; `--ensemble-dir` for another ensemble). |
 | `scripts/action_coverage_postbc.py` | Held-out expert-action coverage of pretrained BC and POSTBC policies (nearest sampled action chunk to the expert chunk). |
+| `/home/renku/work/lift_results_export/publish_three_seed_analysis.py` (external working file) | Lift three-seed W&B publication script; not yet part of the tracked repository. |
 | `scripts/square_dppo_speedtest.sh` | One-off Square DPPO throughput benchmark (8 and 17 November) that chose 50 environments × 400 steps; not needed to reproduce the results. |
 | `scripts/summarize_dppo_speedtest.py` | Splits the benchmark's time per iteration into simulation and network training (used by the benchmark only). |
 | `scripts/smoke_test_robomimic_lift.py` | Lift environment smoke test. |
@@ -646,7 +652,7 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `requirements-renku.txt` | Pinned Python package versions (the one complete list; CPU build of PyTorch). |
 | `requirements-renku-cuda.txt` | GPU add-on: replaces only torch/torchvision with the CUDA 12.8 builds and adds the CUDA libraries. |
 
-The Lift σ-BC launcher supports configurable `DEVICE`, separate GPU smoke/full output directories, and non-overwriting completion checks. The original BC/POSTBC Lift launcher still requires adaptation for new GPU training seeds. Local experimental outputs are excluded from Git.
+The Lift σ-BC launcher supports configurable `DEVICE`, separate GPU smoke/full output directories, and non-overwriting completion checks. Seed-44/45 BC/POSTBC GPU replication has completed using the experiment workflow. Historical scripts and local experimental outputs remain excluded from Git as appropriate; verify the exact launcher path before claiming a new reusable launcher in the repository.
 
 ---
 
@@ -705,7 +711,8 @@ Remaining:
 - [x] Square: end-to-end GPU smoke test and throughput benchmark on RenkuLab (17 November; see [Square](#6-square-comparison-on-gpu--parallel-workstream)).
 - [x] Lift σ-BC: end-to-end CUDA smoke test, full k=1 fine-tuning and 50-episode checkpoint evaluations.
 - [x] Add `DEVICE` selection to `run_lift_sigma_bc_ablation.sh`, forwarding CUDA to diffusion pretraining and DPPO while retaining the existing CPU evaluator.
-- [ ] Extend the BC/POSTBC Lift launcher for GPU and independent training seeds. Consider GPU evaluation only as a separate, verified optimization.
+- [x] Complete BC/POSTBC Lift replication for independent training seeds 44 and 45 on GPU.
+- [ ] Consolidate the seed-44/45 workflow into a clearly documented reusable launcher, if not already present. Consider GPU evaluation only as a separate, verified optimization.
 - [ ] Measure and document numerical differences between CPU and GPU runs.
 
 ### Persistent GPU environment and measured performance
@@ -751,9 +758,9 @@ The k=1, k=2 and k=5 end-to-end σ-BC smoke tests have already passed in the ori
 ## Interpretation and limitations
 
 - **Uncertain POSTBC advantage:** Current Lift results do not demonstrate consistent superiority over BC.
-- **Single training seed:** The completed k-ablation uses seed 43. Two additional independent seeds are now planned.
+- **Limited training seeds:** The k-ablation now uses seeds 43, 44 and 45, but n=3 still limits uncertainty estimation; the same expert demonstration subsets are reused across seeds.
 - **Evaluation uncertainty:** Fifty episodes provide limited precision, particularly when method differences are small.
-- **Training variability:** Separate training seeds are needed to estimate how much of the observed variation is due to stochastic training.
+- **Training variability:** Three seeds reveal substantial between-run variation, but do not isolate each source of randomness; overlapping ensemble-member RNG streams further limit claims of full independence.
 - **Lift saturation:** High final success rates may hide differences in learning efficiency.
 - **Normalization:** All Lift ablation conditions use a common five-demo reference; for k less than 5, this reference is not fitted exclusively to that training subset.
 - **Non-monotonic behavior:** Performance does not consistently improve as demonstration count increases.
@@ -775,13 +782,13 @@ Instead, we aim to determine:
 
 This includes the original research question: does posterior-based action perturbation improve RL sample efficiency **beyond standard BC and beyond inexpensive Gaussian action noise (σ-BC)**, especially with limited demonstrations?
 
-The next major deliverables are therefore:
+The next major deliverables and their status are therefore:
 
-1. **Two additional independent seeds** for the Lift k=1–5 BC/POSTBC ablation.
-2. **A quantitative noise and uncertainty analysis** across training and evaluation.
+1. **Completed (30 November):** Two additional Lift training seeds (44 and 45), covering BC, POSTBC and σ-BC at k=1–5.
+2. **Partially completed:** Three-seed AUC, mean/SD and per-seed comparisons; further quantitative noise and uncertainty analysis remains.
 3. **Held-out action-coverage measurements** for pretrained policies.
 4. **Performance-versus-POSTBC-suboptimality plots**, with an explicitly defined suboptimality measure.
-5. **GPU-based BC/POSTBC/σ-BC comparison on Square**, running in parallel.
-6. **σ-BC comparison and computational-cost analysis** as complementary evidence.
+5. **Completed:** GPU-based BC/POSTBC/σ-BC comparison on Square (four training seeds; see Square results).
+6. **Partially completed:** Three-seed σ-BC comparison and Square computational-cost analysis; matched Lift computational-cost analysis remains.
 
 The final outcome should establish not only whether POSTBC performs better, but **whether any improvement is robust, how much it costs, and which measurable properties explain it**.
