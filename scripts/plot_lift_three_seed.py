@@ -4,7 +4,7 @@
 Usage:
  python scripts/plot_lift_three_seed.py
 
-Default input: experiments/lift_results_export/three_seed_analysis/wandb_publication/checkpoint_by_seed.csv
+Default input: results/lift/three_seed/checkpoint_by_seed.csv
 Default output: results/lift/three_seed/figures/
 Paths are resolved relative to the repository root (parent of scripts/), regardless
 of the current working directory. --data-dir and --out-dir can override defaults.
@@ -63,7 +63,7 @@ def summarize(data):
                 summary[k, m, cp] = (float(values.mean()), float(values.std(ddof=1)))
             for s in SEEDS:
                 y = np.array([data[s, k, m, cp] for cp in CPS])
-                auc[s, k, m] = float(np.trapz(y, x=np.array(CPS)) / (CPS[-1]-CPS[0]))
+                auc[s, k, m] = float((np.trapezoid if hasattr(np, 'trapezoid') else np.trapz)(y, x=np.array(CPS)) / (CPS[-1]-CPS[0]))
     return summary, auc
 
 
@@ -89,8 +89,8 @@ def save(fig, dest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     repo_root = Path(__file__).resolve().parent.parent
-    parser.add_argument('--data-dir', type=Path, default=repo_root / 'experiments' / 'lift_results_export' / 'three_seed_analysis' / 'wandb_publication',
-                        help='Directory containing checkpoint_by_seed.csv (default: experiments/lift_results_export/three_seed_analysis/wandb_publication)')
+    parser.add_argument('--data-dir', type=Path, default=repo_root / 'results' / 'lift' / 'three_seed',
+                        help='Directory containing checkpoint_by_seed.csv (default: results/lift/three_seed)')
     parser.add_argument('--out-dir', type=Path, default=repo_root / 'results' / 'lift' / 'three_seed' / 'figures',
                         help='Directory for plots and regenerated CSV summaries')
     args = parser.parse_args()
