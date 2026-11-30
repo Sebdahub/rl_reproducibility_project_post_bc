@@ -10,6 +10,37 @@
 
 > **Read this first.** This is a context-transfer memorandum, NOT a new experimental result, repository manifest, or proof that every listed artifact is on GitHub. It intentionally preserves information from discussions, terminal sessions, local RenkuLab work, W&B publication, old project documents, and collaboration decisions that may not be obvious in the public repository. Check the actual cleanup branch, W&B artifacts, resolved configs, and source files before claiming a path exists or that an experimental detail has been revalidated. No AI assistant should silently manufacture missing data or treat a proposed analysis as completed.
 
+> **Corrections added by Sebastian (30 Nov 2026).** The points below override the statements marked
+> *[corrected, see Corrections]* further down. Martin's original text is left in place. Details and evidence:
+> `temp_context/sebastian_square.md` (§5, §7, §8) and `results/square/`.
+>
+> 1. **Square pretrained comparator.** The paper's Table 2 (~18% pretrained success on Square for all methods)
+>    belongs to the **Best-of-N** experiment (300 demonstrations, action chunk 1), not to the DPPO setting
+>    (30 demonstrations, chunk 4). The correct comparator for our 2.9–4.5% is the start of the paper's Fig. 4,
+>    about **6%**. The low Square initialization is therefore **not** a "huge issue" or a leading explanation.
+> 2. **Deterministic vs Gaussian ensemble.** The paper's App. D.1 (Robomimic) says the ensemble members are MLPs that
+>    "predict the action directly" with "the same architecture and dimensions as the diffusion policies", and the first
+>    author says in a recorded talk "in practice we actually just fit deterministic MLPs, just regression". Our
+>    deterministic bootstrap ensemble therefore **matches what the authors did**; it is not a fidelity caveat. (App. D's
+>    intro and the OpenReview rebuttal still say "Gaussian"; treat that as wording.)
+> 3. **4 vs 3 hidden ensemble layers.** DPPO's `ResidualMLP` does require an even number of hidden layers in the body
+>    of the Gaussian_MLP structure we copied, but 3 layers were possible with the same class
+>    (`ResidualMLP([obs, H, H, H, out])`, the diffusion-policy layout; now `--layout diffusion` in
+>    `train_postbc_ensemble_deterministic.py`). So 4 layers was a design choice, not a forced one. A check on Square
+>    (seed 45, same bootstrap resamples) gave slightly **more** noise with 3 layers (median 0.233 vs 0.211), so depth
+>    does not explain our results (`results/square/ensemble_spread_seed45/`). The README's Lift caveat should say
+>    "design choice" instead of "due to the even-layer requirement".
+> 4. **Author contact.** We **did** contact the original authors: Sebastian emailed the first author on 27 Nov 2026 with
+>    four questions (ensemble spread, DPPO config incl. denoising steps, x-axis definition, environment/dataset version).
+>    No reply yet. The report's discussion should mention this.
+> 5. **Square M2 definition.** Success at 10M / 15M = mean of the evaluations at iterations **130/140/150** and
+>    **190/200/210** (`M2_ITRS` in `scripts/analyze_square_results.py`).
+> 6. **Missing Square findings.** This file does not cover the Square follow-ups and investigations (100 denoising steps,
+>    POSTBC α = 0.25, ensemble noise measurement, environment version, author's DPPO fork). The most important one: with
+>    the paper's **100 denoising steps** our BC drops to the paper's BC (~30% at 10M, vs 64% with our 20 steps; one
+>    seed), so the denoising-step deviation likely explains our strong BC. See `temp_context/sebastian_square.md` §6–7.
+> 7. **Cleanup branch.** Sebastian created it (`repo-cleanup`), not Luca.
+
 ---
 
 ## 0. The current marching orders (highest priority; supersedes old roadmaps)
@@ -17,7 +48,7 @@
 On **30 November 2026**, Martin set the final project plan:
 
 1. **Run no more experiments.** That means no additional seeds, action-coverage experiments, retraining, benchmark runs, held-out policy sampling experiments, altered hyperparameter searches, or new DPPO evaluations without a new explicit team decision. It is fine to inspect historical outputs, verify result counts, reanalyze existing data, regenerate plots, and run quick *software validation* (syntax/import checks or tests that do not train/evaluate policies).
-2. **Clean up the Git repository so that a marker can understand it and rerun the documented experiments.** A teammate will create a **dedicated cleanup branch**. Do not assume Martin will create branches, commit, or push. He previously explicitly wanted Luca to review/commit/push the Lift handoff. Preserve existing Square material and historic results; avoid destructive mass edits.
+2. **Clean up the Git repository so that a marker can understand it and rerun the documented experiments.** A teammate will create a **dedicated cleanup branch**. *[corrected, see Corrections 7]* Do not assume Martin will create branches, commit, or push. He previously explicitly wanted Luca to review/commit/push the Lift handoff. Preserve existing Square material and historic results; avoid destructive mass edits.
 3. **Write the report** using the supplied TMLR-style reproducibility template. The focus is scientific clarity, faithful reproduction claims, transparent deviations, existing experiments, reproducibility and limitations, not trying to make the results look positive.
 
 An older README has sections calling action coverage, suboptimality plots, more runs, GPU migration, or cost studies “next steps.” Those are **historical intentions**, not current authorization. A teammate AI should update status wording accordingly. **Never launch a large job just because an older checklist contains `[ ]`.**
@@ -61,7 +92,7 @@ The core inquiry is whether posterior-driven, state-dependent action augmentatio
 
 **DPPO**: initialize from each pretrained diffusion policy and fine-tune online with diffusion PPO's clipped policy loss and critic value loss. The same DPPO environment and optimization configurations are used within each matched task comparison.
 
-**Critical reproduction fidelity caveat**: this is a **deterministic-ensemble POSTBC variant**, not a fully architecture-exact implementation of the original paper's Gaussian-ensemble posterior. The old implementation history is not equivalent to a controlled Gaussian-vs-deterministic ablation. The 4-hidden-layer residual ensemble (versus the paper's 3-layer ensemble) is a further deviation. Do not describe the results as a strict reproduction of every paper component.
+**Critical reproduction fidelity caveat** *[corrected, see Corrections 2, 3]*: this is a **deterministic-ensemble POSTBC variant**, not a fully architecture-exact implementation of the original paper's Gaussian-ensemble posterior. The old implementation history is not equivalent to a controlled Gaussian-vs-deterministic ablation. The 4-hidden-layer residual ensemble (versus the paper's 3-layer ensemble) is a further deviation. Do not describe the results as a strict reproduction of every paper component.
 
 ### Paper references and where not to overclaim
 
@@ -328,7 +359,7 @@ Square's built-in evaluator seeds evaluation environments initially with `traini
 Prespecified Square metrics:
 
 - **M1 (primary):** normalized trapezoidal success-rate AUC from 0 to 15.12M steps. Per-seed AUC, then mean and SE over four seeds.
-- **M2:** smoothed success at ~10M and ~15M (three evaluation rounds centered at iterations 140 and 210; positions 10.08M and 15.12M).
+- **M2:** *[corrected, see Corrections 5]* smoothed success at ~10M and ~15M (three evaluation rounds centered at iterations 140 and 210; positions 10.08M and 15.12M).
 - **M3:** first *centered three-point moving average* of success reaching 75% (or 50%); must have neighbors (not initial/final point).
 - **M4:** pretrained success (iteration 0), 200 episodes.
 - **M5:** measured runtime cost by phase.
@@ -361,9 +392,9 @@ Original paper Fig. 4 values visually read off the figure (approximate ±3–5 p
 | M2 @10M | ~68 / ~35 / ~30 | 46.7 / 40.3 / 53.8 |
 | M2 @15M | ~82 / ~67 / ~50 | 57.2 / 59.3 / 66.5 |
 | M3 threshold 75% | ~12M / ~17M / ~25M | 17.3M / 20.9M / 19.4M (ours seed 42 only) |
-| M4 pretrained | 18.1 / 17.8 / 17.9 (Table 2) | 2.9 / 3.2 / 4.5 |
+| M4 pretrained *[corrected, see Corrections 1]* | 18.1 / 17.8 / 17.9 (Table 2) | 2.9 / 3.2 / 4.5 |
 
-**Huge issue:** Our Square pretrained policies only have ~3–5% success, against ~18% in the paper's Table 2. The gap at initialization is a leading *possible* contributor to different downstream curves, but causality was not isolated. BC also learns faster in our configuration than the paper's BC (~54% vs ~30% at 10M); POSTBC learns slower (~47% vs ~68% at 10M).
+**Huge issue:** *[corrected, see Corrections 1]* Our Square pretrained policies only have ~3–5% success, against ~18% in the paper's Table 2. The gap at initialization is a leading *possible* contributor to different downstream curves, but causality was not isolated. BC also learns faster in our configuration than the paper's BC (~54% vs ~30% at 10M); POSTBC learns slower (~47% vs ~68% at 10M).
 
 ### Square seed-42 long-run specifics
 
@@ -649,7 +680,7 @@ Martin supplied a **six-page example PDF** (`main.pdf`), TMLR style assets `tmlr
 - **Main reproduction:** Square paper comparison — our 4-seed BC/POSTBC/σ-BC does **not** reproduce the positive POSTBC sample-efficiency advantage reported in the original paper. Report honest negative finding and fidelity limits.
 - **Beyond-paper analysis:** Lift k=1..5, 3 training seeds, comparison with σ-BC, normalized AUC, CP0, CP99, seed variability, descriptive k=2–5 decline in relative POSTBC advantage; precise uncertainty wording.
 - **Historical sanity checks:** earlier 100-member matched Lift seed43 and unmatched seed42 only as supporting context (probably appendix, not presented as an isolated causal ablation).
-- **Explainable causes that are HYPOTHESES, not established:** deterministic-vs-Gaussian ensemble, 4-layer-vs-3-layer architecture, lower Square pretrained success, unmatched demonstration identity vs authors, no per-method hyperparameter sweep, GPU/CPU differences, limited seeds, environment/preprocessing details. Optimizer-step mismatch **not** a Square issue.
+- **Explainable causes that are HYPOTHESES, not established:** *[corrected, see Corrections 1, 2, 3, 6]* deterministic-vs-Gaussian ensemble, 4-layer-vs-3-layer architecture, lower Square pretrained success, unmatched demonstration identity vs authors, no per-method hyperparameter sweep, GPU/CPU differences, limited seeds, environment/preprocessing details. Optimizer-step mismatch **not** a Square issue.
 - **Costs:** report measured Square M5 and if available truthful Lift wall-clock figures; never invent total GPU hours or calculate from imagined logs.
 - **Reproducibility:** cite pinned versions, exact seeds and assets, code repository link once team supplies actual URL, executable commands tested on cleanup branch; don't invent a GitHub URL.
 - **Significance:** follow paper/reproduction reporting best practices; sample SD/SE of training seeds and methods, small-n limitations. Never call a descriptive trend “clear proven monotonic advantage.”
@@ -667,7 +698,7 @@ Make sure report's Section 2 scopes claims based on **what the paper actually cl
 ### Authorship and disclosure safeguards
 
 - Do not fill fake group member names, IDs or emails; four placeholders in example PDF are not real identities.
-- Do not claim authors were contacted unless actual correspondence exists. Default “We did not contact the original authors” only after team confirmation.
+- Do not claim authors were contacted unless actual correspondence exists. *[corrected, see Corrections 4]* Default “We did not contact the original authors” only after team confirmation.
 - AI tools were used throughout planning, understanding DPPO/code behavior, debugging/troubleshooting RenkuLab, drafting READMEs, interpreting curves, preparing plot scripts and this handoff. The **AI Use Disclosure must truthfully identify actual tools and validation methods**, not merely assert outputs were validated if they were not. This handoff itself was prepared with ChatGPT; teammate AI use should be recorded as well.
 - Do not represent AI-supplied hypotheses as observed experimental facts.
 
