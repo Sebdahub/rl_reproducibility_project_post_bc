@@ -42,4 +42,4 @@ Hardware: NVIDIA A100 80GB, MIG slice 2g.20gb (20 GB), 24 CPUs, 64 GiB RAM; PyTo
 With 100 denoising steps both methods learn more slowly; BC lands close to the paper's BC curve (about 30% at 10M),
 while POSTBC stays far below the paper's PostBC (about 68% at 10M) and below BC.
 - Single seed: indicates a direction, not a significant difference.
-- Checkpoints and full DPPO logs remain in the RenkuLab session (`outputs/square_30demos_seed45_td100_10M/`).
+- Checkpoints and full DPPO logs were kept only in the RenkuLab session (`outputs/square_30demos_seed45_td100_10M/`), which no longer exists.

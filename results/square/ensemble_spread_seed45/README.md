@@ -27,4 +27,4 @@ its actions (error ~0.34–0.38 vs ~0.04–0.06 on seen demonstrations).
 | `run.sh` | Commands used (training of the 3-layer ensemble, then both measurements) |
 | `run_log.txt` | Start/end times |
 
-The trained 3-layer ensemble remains in the RenkuLab session (`outputs/ensemble_3layer_seed45/`).
+The trained 3-layer ensemble was kept only in the RenkuLab session (`outputs/ensemble_3layer_seed45/`), which no longer exists.
