@@ -81,7 +81,7 @@ Using demonstrations:
 The converter uses min-max normalization to approximately [-1, 1].
 
 ```bash
-python scripts/convert_lift_to_dppo.py \
+python scripts/convert_robomimic_to_dppo.py \
   --source data/lift/mh/lift_5_demos.hdf5 \
   --output data/dppo/robomimic/lift/train.npz \
   --stats data/dppo/robomimic/lift/normalization.npz \
@@ -604,8 +604,8 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 
 | Path | Purpose |
 |---|---|
-| `scripts/select_lift_demos.py` | Selects expert Lift trajectories. |
-| `scripts/convert_lift_to_dppo.py` | Converts demonstrations into DPPO-compatible datasets; supports configurable task dimensions. |
+| `scripts/select_robomimic_demos.py` | Selects expert trajectories at random (Lift and Square). |
+| `scripts/convert_robomimic_to_dppo.py` | Converts demonstrations into DPPO-compatible datasets; supports configurable task dimensions. |
 | `scripts/train_dppo_bc_matched.py` | BC diffusion pretraining with configurable network architecture. |
 | `scripts/train_postbc_ensemble_deterministic.py` | Deterministic ensemble pretraining; saves checkpoint architecture metadata. |
 | `scripts/train_dppo_postbc_deterministic_matched.py` | POSTBC diffusion pretraining with ensemble-derived perturbations. |
