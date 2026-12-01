@@ -13,9 +13,9 @@ Our implementation uses a **deterministic ensemble** to estimate state-dependent
 - [POSTBC paper](https://arxiv.org/abs/2512.16911) · [Upstream DPPO](https://github.com/irom-princeton/dppo)
 - **Completed:** Robomimic Lift k=1–5 demonstration-count ablation across training seeds **43, 44 and 45**, comparing BC, deterministic POSTBC and fixed-noise σ-BC (225 checkpoint evaluations; 11,250 episodes). The earlier controlled five-demonstration comparison is retained separately.
 - **Lift σ-BC:** Complete for k=1–5 and all three training seeds, with the same five-checkpoint evaluation protocol as BC and POSTBC. The multi-seed results, figures, tables and per-episode records are published to W&B.
-- **Updated priorities (supervisor meeting, 10 November):** The two additional Lift training seeds and descriptive variability/AUC analysis are complete. Held-out action coverage, POSTBC suboptimality analysis and further uncertainty/cost analysis remain research priorities.
+- **Updated priorities (supervisor meeting, 10 November):** The two additional Lift training seeds and descriptive variability/AUC analysis are complete. Held-out action coverage, POSTBC suboptimality analysis and further uncertainty/cost analysis were **not carried out**: on 30 November the group decided to run no further experiments.
 - **GPU:** All four policy/ensemble trainers support CUDA. The seed-44/45 Lift replication completed on GPU using seed-specific experiment directories; Robosuite/MuJoCo physics and the separate Lift evaluator remain CPU-based. Historical seed-43 BC/POSTBC runs were CPU-based.
-- **Parallel experiment:** Evaluate BC, POSTBC and σ-BC on Robomimic Square using GPU resources.
+- **Square (complete):** BC, POSTBC and σ-BC on Robomimic Square on GPU, four training seeds plus two follow-up settings on one seed; see [Square](#6-square-comparison-on-gpu--parallel-workstream).
 - **Weights & Biases:** [POSTBC Robomimic Lift](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift).
 - **Reproducible RenkuLab setup:** `bash scripts/setup_renku.sh` (GPU sessions: `TORCH=cu128 bash scripts/setup_renku.sh`).
 
@@ -234,21 +234,18 @@ At **k=2**, POSTBC has the clearest advantage (CP0 +22.0 pp; AUC +13.1 pp; CP99 
 
 **Training-seed variability matters.** At k=1, final POSTBC−BC differences for seeds 43/44/45 are −14/+16/−22 pp. At k=2 they are 0/+10/+8 pp, and at k=3 they are +2/−2/+6 pp. Three training seeds and 50 evaluation episodes per checkpoint are insufficient to establish statistical significance or robust method superiority. Common evaluation seeds support paired comparisons but do not eliminate rollout stochasticity or training-seed uncertainty. We report the per-seed observations, mean and sample SD rather than treating all 11,250 episodes as independent training replicates.
 
-**Reproduction caveats:** The deterministic POSTBC ensemble uses **four 512-wide hidden layers**, rather than the paper's three-layer ensemble, due to the implementation's ResidualMLP even-layer requirement. The diffusion policy uses three 512-wide hidden layers. The bootstrap ensemble member seeds for neighboring training seeds overlap (`training_seed + member_index`), and demonstration subsets are held fixed. Thus the three training seeds do **not** constitute independent demonstration draws, and ensemble-member RNG streams are not completely disjoint across adjacent runs. Seed-43 BC/POSTBC training was CPU-based while later runs used GPU; hardware numerical effects have not been isolated. No method-specific hyperparameter tuning was performed on evaluation outcomes.
+**Reproduction caveats:** The deterministic POSTBC ensemble uses **four 512-wide hidden layers**, rather than the paper's three (the diffusion-policy layout). This was a design choice, not a requirement: the ensemble reuses the structure of DPPO's `Gaussian_MLP`, whose residual body only accepts an even number of hidden layers, but a three-layer ensemble can be built from the same block (`--layout diffusion`). On Square, three layers gave slightly larger, not smaller, ensemble noise (see Square configuration). The diffusion policy uses three 512-wide hidden layers. The bootstrap ensemble member seeds for neighboring training seeds overlap: member *i* of training seed *s* uses seed *s + i*, so for each k the ensembles of consecutive training seeds (43/44, 44/45) share 9 of their 10 bootstrap resamples (shifted by one member), and seeds 43 and 45 share 8. Demonstration subsets are held fixed. Thus the three training seeds do **not** constitute independent demonstration draws, and ensemble-member RNG streams are not completely disjoint across adjacent runs. Seed-43 BC/POSTBC training was CPU-based while later runs used GPU; hardware numerical effects have not been isolated. No method-specific hyperparameter tuning was performed on evaluation outcomes.
 
 **Published analysis (30 November):** [W&B — three-seed Lift comparison](https://wandb.ai/martin-soldani-the-university-of-sydney/postbc-robomimic-lift/runs/yqyb6k7a), run `all_43_44_45_ablations_ckpt0_25_50_75_99`, group `lift_multiseed_ablations`. Includes **14 figures** (five mean±SD learning curves, five per-seed curves, CP0 pretrained performance, CP99 final success, normalized AUC and CP0→CP99 improvement), tables with **225 checkpoint rows**, **45 per-seed AUC rows**, **75 checkpoint mean/SD rows**, and **11,250 per-episode rows**. The versioned W&B artifact is `all_43_44_45_ablations_ckpt0_25_50_75_99:v0`. The published plot filename `pretrained_t0.png` refers specifically to CP0 as defined above.
 
-**Local analysis outputs (not necessarily tracked by Git):**
+**Data and figures in the repository (`results/lift/three_seed/`):**
 
-- `/home/renku/work/lift_results_export/three_seed_analysis/all_episode_results.csv`
-- `/home/renku/work/lift_results_export/three_seed_analysis/checkpoint_summary_by_seed.csv`
-- `/home/renku/work/lift_results_export/three_seed_analysis/three_seed_learning_curves.csv`
-- `/home/renku/work/lift_results_export/three_seed_analysis/three_seed_comparison.csv`
-- `/home/renku/work/lift_results_export/three_seed_analysis/wandb_publication/{checkpoint_by_seed.csv,auc_by_seed.csv,checkpoint_mean_sd.csv}`
-- `/home/renku/work/lift_results_export/three_seed_analysis/wandb_publication/*.png`
-- `/home/renku/work/lift_results_export/publish_three_seed_analysis.py` (publication script; currently outside the repository)
+- `checkpoint_by_seed.csv`: success per training seed, k, method and checkpoint (225 rows; input of the plotting script).
+- `all_episode_results.csv`: every evaluation episode (11,250 rows). Its `seed` column is the *evaluation* seed (42–91); use `training_seed` for comparisons across runs.
+- `checkpoint_summary_by_seed.csv`: per-checkpoint summary per training seed (225 rows).
+- `figures/`: the 15 figures plus `auc_by_seed.csv` and `checkpoint_mean_sd.csv`, regenerated from `checkpoint_by_seed.csv` by `scripts/plot_lift_three_seed.py` (numpy and matplotlib; no W&B login needed). `scripts/publish_lift_three_seed.py` publishes the same analysis to W&B.
 
-Seed-44/45 source evaluation CSVs are under `experiments/lift_demo_ablation_gpu_seed{44,45}/k{k}/evaluation/{bc,postbc}/state_{cp}/` and `experiments/lift_sigma_bc_gpu_seed{44,45}_sigma0p1/k{k}/evaluation/sigma_bc/state_{cp}/`. Recovered seed-43 evaluation CSVs are under `/home/renku/work/lift_results_export/seed43/`. Checkpoints and raw experiment outputs remain outside Git. The historical seed-43 three-method comparison is preserved above; it should not be mistaken for a separate additional training seed.
+The per-episode records were collected from the original evaluation CSVs in the (Git-ignored) run directories `experiments/lift_demo_ablation_gpu_seed{44,45}/`, `experiments/lift_sigma_bc_gpu_seed{44,45}_sigma0p1/` and, for seed 43, from the W&B artifacts. Checkpoints and raw experiment outputs remain outside Git. The historical seed-43 three-method comparison is preserved above; it should not be mistaken for a separate additional training seed.
 
 ### Pretrained success (seed 43; separately evaluated and matched to CP0)
 
@@ -268,7 +265,7 @@ The earlier single-seed conclusion (BC 73.0%, POSTBC 74.8% unweighted mean check
 
 The earlier experiment used five demonstrations, a 100-member ensemble and 200 evaluation episodes per checkpoint.
 
-![BC vs deterministic POSTBC across seed-42 and seed-43 experiments](results/figures/seed42_seed43_bc_vs_postbc.png)
+![BC vs deterministic POSTBC across seed-42 and seed-43 experiments](results/lift/historical/figures/seed42_seed43_bc_vs_postbc.png)
 
 | Environment transitions | BC | POSTBC | Difference |
 |---:|---:|---:|---:|
@@ -280,7 +277,7 @@ The earlier experiment used five demonstrations, a 100-member ensemble and 200 e
 
 This is a separate configuration and should not be pooled with the 10-member ablation as though it were an identical replicate.
 
-Historical results are documented in `results/postbc_lift_pretraining.md`, where retained.
+The October Lift results (including this run) are kept in `results/lift/historical/` (index: `results/lift/historical/README.md`; status report: `results/lift/historical/postbc_lift_pretraining.md`).
 
 ---
 
@@ -307,7 +304,7 @@ Analysis completed in part (three-seed means, sample SD, per-seed curves, normal
 
 The k=1 curve can motivate the analysis, but **one run cannot quantify between-training-seed variance**. Independent repetitions are necessary.
 
-**Status:** Multi-seed descriptive results and sample SD are published (30 November); formal interval estimates, paired per-episode analysis and sensitivity to demonstration selection remain.
+**Status:** Multi-seed descriptive results and sample SD are published (30 November). Formal interval estimates, paired per-episode analysis and sensitivity to demonstration selection were not done.
 
 ### 2. Repeat the Lift k=1–5 ablation with two additional seeds — High priority
 
@@ -428,7 +425,7 @@ Current progress:
 - [x] Complete σ-BC k=2–5 GPU pretraining, DPPO and evaluations.
 - [x] Publish the seed-43 three-method success comparison to W&B.
 - [x] Quantify matched three-seed learning-curve AUC and descriptive training-seed variability (30 November).
-- [ ] Complete matched computational-cost analysis and deeper uncertainty estimates.
+- Not done: matched Lift computational-cost analysis and deeper uncertainty estimates.
 
 σ-BC tests whether state-dependent ensemble uncertainty provides value beyond simple Gaussian action augmentation.
 
@@ -448,7 +445,7 @@ Square requires more precise manipulation, potentially exposing differences that
 - One call = one training seed. The default run directory is `outputs/square_30demos_seed<SEED>_<steps>M`.
 - GPU: `DEVICE=cuda:0 bash scripts/run_square_experiment.sh` runs pretraining and DPPO's networks on the GPU; the simulation always runs on CPU. Device, PyTorch/CUDA versions and GPU name are recorded in the run directory.
 - Smoke tests passed on RenkuLab: CPU (BC and POSTBC, 8 November) and GPU (all three methods, 17 November).
-- GPU session (RenkuLab, November 2026): NVIDIA A100 80GB, MIG slice with 20 GB GPU memory; 24 CPUs, 64 GiB RAM, 30 GB persistent disk.
+- GPU session (RenkuLab, November 2026): NVIDIA A100 80GB, MIG slice with 20 GB GPU memory; 24 CPUs, 64 GiB RAM, 30 GB disk. The disk did not survive every relaunch (it was empty twice), so results were exported after each run; checkpoints and ensembles were not kept.
 - Measured DPPO throughput on this session (DPPO's own Square checkpoint, 80k steps per iteration): ~1.74M environment steps/hour with 50 environments × 400 steps (GPU), ~0.93M with 8 × 2500 (GPU), ~0.26M with 8 × 400 (CPU). 50 environments use ~28 GiB RAM including file cache.
 
 #### Configuration
@@ -564,9 +561,9 @@ We do not reproduce the paper's Square DPPO result with DPPO's default settings.
 
 - **Denoising steps explain the strong BC.** With the 100 denoising steps of the paper's pretraining table (DPPO still fine-tunes the last 10, i.e. 10% instead of 50% of the chain), our BC learns about half as fast and matches the paper's BC (30.5% vs ~30% at 10M).
 - **They do not explain the strong PostBC.** With 100 steps, POSTBC at the paper's α = 1 is even slower (15.0%), far behind BC.
-- **POSTBC's noise is the second factor.** Our ensemble's posterior noise at α = 1 is about as large as the spread of all demonstrated actions (`scripts/measure_ensemble_spread.py`: median 0.22 in normalized units, 4.4× σ-BC's σ). With α = 0.25 (a tuning step, not the paper's Square value), POSTBC improves to 39.2% and ends slightly above BC, but stays far below the paper's PostBC (~68%).
+- **POSTBC's noise is the second factor.** Our ensemble's posterior noise at α = 1 is about as large as the spread of all demonstrated actions (`scripts/measure_ensemble_spread.py`: median 0.21–0.23 in normalized units over seeds 43–45, about 4.4× σ-BC's σ; the seed-45 measurement is in `results/square/ensemble_spread_seed45/spread_4layer.json`, the seed-43/44 outputs were not archived). With α = 0.25 (a tuning step, not the paper's Square value), POSTBC improves to 39.2% and ends slightly above BC, but stays far below the paper's PostBC (~68%).
 
-The ensemble depth is ruled out: a 3-hidden-layer ensemble in the paper's layout, trained on the same resamples, gives slightly larger noise (median 0.233 vs 0.211). Remaining candidate explanations (not tested): the paper's per-method hyperparameter sweeps, a smaller ensemble spread on the authors' side, and the robosuite/dataset version (we use robosuite 1.5.1 and the v1.5 datasets; DPPO's own Square checkpoint reaches only 25.5% in our environment instead of ~42%). The result is a partial reproduction: the claim is testable in our setting and not confirmed there; it is not shown to be false in the paper's setting.
+The ensemble depth is ruled out: a 3-hidden-layer ensemble in the paper's layout, trained on the same resamples, gives slightly larger noise (median 0.233 vs 0.211). Remaining candidate explanations (not tested): the paper's per-method hyperparameter sweeps, a smaller ensemble spread on the authors' side, and the robosuite/dataset version (we use robosuite 1.5.1 and the v1.5 datasets; DPPO's own Square checkpoint reaches 0% in our environment because two 7-dimensional parts of the observation are swapped between robosuite 1.4 and 1.5, and 25.5% (200 episodes) after swapping them back, instead of ~42% in the DPPO paper; the script and output of this check were not archived). The result is a partial reproduction: the claim is testable in our setting and not confirmed there; it is not shown to be false in the paper's setting.
 
 ![Square seed-45 follow-ups](results/square/square_seed45_followups.png)
 
@@ -610,24 +607,28 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 | `scripts/train_postbc_ensemble_deterministic.py` | Deterministic ensemble pretraining; saves checkpoint architecture metadata. |
 | `scripts/train_dppo_postbc_deterministic_matched.py` | POSTBC diffusion pretraining with ensemble-derived perturbations. |
 | `scripts/train_dppo_sigma_bc_matched.py` | Fixed-Gaussian-noise BC diffusion pretraining. |
-| `scripts/run_lift_demo_ablation.sh` | Resumable original Lift k=1–5 BC/POSTBC experiment pipeline. |
+| `scripts/run_lift_demo_ablation.sh` | Resumable Lift k=1–5 BC/POSTBC experiment pipeline (one training seed per call). |
 | `scripts/run_lift_sigma_bc_ablation.sh` | σ-BC k=1–5 preflight, smoke and full experiment launcher. |
+| `scripts/run_lift_multiseed_gpu.sh` | Runs the two launchers above for training seeds 44 and 45 on GPU; expects the Python environment `/home/renku/work/.venv39` created by `scripts/setup_renkulab_postbc.sh`. |
+| `scripts/run_lift_multiseed_protected.py`, `scripts/backup_lift_live_wandb.py` | Run the seed-44/45 launcher while backing up finished evaluations to W&B (needs a W&B login with access to the project). |
 | `scripts/evaluate_dppo_finetuned_safe.py` | Evaluates fine-tuned DPPO checkpoints and exports per-episode CSVs. Supports `bc`, `postbc` and `sigma_bc`. |
-| `scripts/evaluate_lift_pretrained.py` | Evaluates pretrained diffusion EMA policies. |
-| `scripts/run_lift_pretrained_evaluations.sh` | Launches pretrained Lift evaluations. |
-| `scripts/run_seed43_reproducible.sh` | Earlier controlled seed-43 comparison. |
+| `scripts/plot_lift_three_seed.py` | Lift three-seed figures and summary tables from `results/lift/three_seed/checkpoint_by_seed.csv`. |
+| `scripts/publish_lift_three_seed.py` | Publishes the Lift three-seed analysis to W&B (needs a W&B login). |
+| `scripts/evaluate_lift_pretrained.py` | Diagnostic: evaluates pretrained diffusion EMA policies (used to show that seed-43 pretrained success equals CP0). |
+| `scripts/run_lift_pretrained_evaluations.sh` | Diagnostic: launches the pretrained Lift evaluations above. |
+| `scripts/run_seed43_reproducible.sh` | Historical: earlier controlled 5-demo seed-43 comparison (100-member ensemble). |
+| `scripts/publish_lift_seed43_wandb.py` | Historical: seed-43 W&B upload, superseded by `publish_lift_three_seed.py`. |
 | `scripts/run_square_experiment.sh` | Resumable Square data preparation, BC/POSTBC/σ-BC pretraining, DPPO and evaluation pipeline; `DEVICE` selects CPU or GPU. |
 | `scripts/device_utils.py` | Shared device selection (`--device cpu/cuda`) and CPU-portable checkpoint saving for all trainers. |
 | `scripts/summarize_dppo_eval.py` | Converts built-in DPPO evaluation rounds into CSV learning curves. |
 | `scripts/analyze_square_results.py` | Square metrics M1–M5 (M5 = cost from the pipeline logs), paired differences and decision rule; writes `results/square/square_summary.md` and CSVs (numpy only). |
-| `scripts/plot_square_results.py` | Square figures: 4-seed mean ± SE curves and seed-42 long run (needs matplotlib). |
+| `scripts/plot_square_results.py` | Square figures (needs matplotlib): 4-seed mean ± SE curves, seed-42 long run, seed-45 follow-ups, and ours vs the paper's Fig. 4. |
 | `scripts/measure_ensemble_spread.py` | Size and structure of the POSTBC ensemble noise for a run (read-only; `--ensemble-dir` for another ensemble). |
 | `scripts/action_coverage_postbc.py` | Held-out expert-action coverage of pretrained BC and POSTBC policies (nearest sampled action chunk to the expert chunk). |
-| `/home/renku/work/lift_results_export/publish_three_seed_analysis.py` (external working file) | Lift three-seed W&B publication script; not yet part of the tracked repository. |
 | `scripts/square_dppo_speedtest.sh` | One-off Square DPPO throughput benchmark (8 and 17 November) that chose 50 environments × 400 steps; not needed to reproduce the results. |
 | `scripts/summarize_dppo_speedtest.py` | Splits the benchmark's time per iteration into simulation and network training (used by the benchmark only). |
-| `scripts/smoke_test_robomimic_lift.py` | Lift environment smoke test. |
-| `scripts/test_dppo_dataset.py` | DPPO dataset validation. |
+| `scripts/smoke_test_robomimic_lift.py` | Diagnostic: Lift environment smoke test. |
+| `scripts/test_dppo_dataset.py` | Diagnostic: DPPO dataset validation. |
 
 **Evaluation metadata note:** Before commit `cf8d9f4`, BC evaluations recorded an incorrect fixed checkpoint path in `evaluation_metadata.json`; the actual evaluated checkpoint was always the one passed through `--checkpoint`. The saved success results were unaffected. The metadata-writing issue has been corrected.
 
@@ -635,24 +636,24 @@ Our main scientific objective is to distinguish **genuine POSTBC improvements fr
 
 | Path | Purpose |
 |---|---|
-| `configs/lift/demo_selection.json` | Historical Lift demonstration selection. |
+| `configs/lift/demo_selection.json` | Record of the five Lift demonstrations selected with seed 42 (`demo_26`, `demo_129`, `demo_131`, `demo_195`, `demo_229`). |
 | `configs/lift/env_meta_v15.json` | Lift environment metadata. |
 | `configs/square/env_meta_v15.json` | Square environment metadata compatible with Robosuite 1.5.1. |
-| `configs/lift/bc_baseline_manifest.json` | Historical BC reference settings. |
-| `configs/finetuning/lift_cpu_20envs.yaml` | CPU reference configuration. |
-| `experiments/lift_demo_ablation_seed43/` | Completed original Lift k-ablation artifacts. |
-| `experiments/lift_sigma_bc_seed43_sigma0p1/` | Historical CPU σ-BC artifacts; k=1 pretraining complete and fine-tuning interrupted. |
-| `experiments/lift_sigma_bc_gpu_seed43_sigma0p1/` | Completed GPU σ-BC k=1–5 seed-43 experiment artifacts. |
-| `experiments/lift_sigma_bc_smoke_seed43_sigma0p1/` | Isolated σ-BC smoke tests. |
-| `results/figures/` | Selected figures, where committed. |
+| `configs/square/demo_selection_30_seed42.json` | Record of the 30 Square demonstrations; the Square launcher checks its data against it. |
+| `configs/lift/historical/` | October settings records (`bc_baseline_manifest.json`, `lift_cpu_20envs.yaml`); not used by any script. |
+| `results/lift/three_seed/` | Final Lift results (CSVs and figures). |
+| `results/lift/historical/` | October Lift results, kept for provenance (see its README). |
+| `results/square/` | Square results: one folder per run, summary, CSVs and figures. |
+| `experiments/…` (not in Git) | Lift run directories with checkpoints and raw evaluations, only in the RenkuLab sessions where they were produced. |
 | `external/dppo/` | Local pinned upstream DPPO checkout; ignored by Git. |
 | `data/` | Source and converted datasets; ignored by Git. |
 | `scripts/setup_renku.sh` | RenkuLab setup, pinned DPPO checkout, dataset downloads and Python dependencies. |
+| `scripts/setup_renkulab_postbc.sh` | For RenkuLab images without Python 3.9 (used for Lift seeds 44/45): creates `/home/renku/work/.venv39` (Python 3.9.25 via `uv`), runs `TORCH=cu128 scripts/setup_renku.sh` in it and prepares the Lift data. |
 | `patches/dppo_diffusion_forward.patch` | Tracked upstream compatibility patch. |
 | `requirements-renku.txt` | Pinned Python package versions (the one complete list; CPU build of PyTorch). |
 | `requirements-renku-cuda.txt` | GPU add-on: replaces only torch/torchvision with the CUDA 12.8 builds and adds the CUDA libraries. |
 
-The Lift σ-BC launcher supports configurable `DEVICE`, separate GPU smoke/full output directories, and non-overwriting completion checks. Seed-44/45 BC/POSTBC GPU replication has completed using the experiment workflow. Historical scripts and local experimental outputs remain excluded from Git as appropriate; verify the exact launcher path before claiming a new reusable launcher in the repository.
+The Lift σ-BC launcher supports configurable `DEVICE`, separate GPU smoke/full output directories, and non-overwriting completion checks. The seed-44/45 replication was run with `scripts/run_lift_multiseed_gpu.sh`, which calls the two Lift launchers. Local experimental outputs remain excluded from Git.
 
 ---
 
@@ -694,7 +695,7 @@ Keep repositories and important files under `/home/renku/work/` where persistent
 
 For CPU headless rendering, OSMesa may be required. The historical `.local-apt/` and `.local-mesa/` workaround is not installed by the setup script; non-rendering simulation can work without it.
 
-### GPU migration — Partially complete
+### GPU migration
 
 GPU execution must preserve the existing CPU experiment semantics.
 
@@ -712,8 +713,9 @@ Remaining:
 - [x] Lift σ-BC: end-to-end CUDA smoke test, full k=1 fine-tuning and 50-episode checkpoint evaluations.
 - [x] Add `DEVICE` selection to `run_lift_sigma_bc_ablation.sh`, forwarding CUDA to diffusion pretraining and DPPO while retaining the existing CPU evaluator.
 - [x] Complete BC/POSTBC Lift replication for independent training seeds 44 and 45 on GPU.
-- [ ] Consolidate the seed-44/45 workflow into a clearly documented reusable launcher, if not already present. Consider GPU evaluation only as a separate, verified optimization.
-- [ ] Measure and document numerical differences between CPU and GPU runs.
+- [x] Seed-44/45 workflow: `scripts/run_lift_multiseed_gpu.sh`.
+
+Not done (no further experiments after 30 November): numerical differences between CPU and GPU runs were not measured; evaluation stays on CPU.
 
 ### Persistent GPU environment and measured performance
 
@@ -721,7 +723,7 @@ The verified RenkuLab Lift GPU session uses Python 3.9.25, PyTorch 2.8.0+cu128, 
 
 On the matched σ-BC k=1 DPPO configuration (20 environments, 300 rollout decisions per iteration), the historical CPU run averaged 123.5 seconds per iteration over 85 iterations; an initial four-iteration GPU sample averaged approximately 68 seconds. This corresponds to an indicative 1.82× improvement, not a controlled hardware benchmark. CPU simulation and separate evaluation remain outside CUDA.
 
-**RenkuLab persistence:** Keep both the Python interpreter and virtual environment under `/home/renku/work`, not `/home/renku/.local`, which may disappear after a session restart. The working configuration uses `/home/renku/work/.uv-python` for the interpreter and `/home/renku/work/.venv39` for dependencies. RenkuLab's inherited `PYTHONPATH` can point to Python 3.13 packages and should be cleared when activating Python 3.9. `tmux` survives terminal disconnections but does not prevent RenkuLab from pausing the compute session. Jobs are preferable for unattended runs once their environment and storage access are verified.
+**RenkuLab persistence:** Keep both the Python interpreter and virtual environment under `/home/renku/work`, not `/home/renku/.local`, which may disappear after a session restart. The working configuration uses `/home/renku/work/.uv-python` for the interpreter and `/home/renku/work/.venv39` for dependencies; `scripts/setup_renkulab_postbc.sh` creates both. RenkuLab's inherited `PYTHONPATH` can point to Python 3.13 packages and should be cleared when activating Python 3.9. `tmux` survives terminal disconnections but does not prevent RenkuLab from pausing the compute session. Jobs are preferable for unattended runs once their environment and storage access are verified.
 
 For the σ-BC launcher, use `DEVICE=cuda:0 bash scripts/run_lift_sigma_bc_ablation.sh --preflight` for a read-only preflight. Full runs use `--full --k N`. Never start a full run into an existing incomplete training directory without inspecting and preserving it.
 
@@ -760,14 +762,15 @@ The k=1, k=2 and k=5 end-to-end σ-BC smoke tests have already passed in the ori
 - **Uncertain POSTBC advantage:** Current Lift results do not demonstrate consistent superiority over BC.
 - **Limited training seeds:** The k-ablation now uses seeds 43, 44 and 45, but n=3 still limits uncertainty estimation; the same expert demonstration subsets are reused across seeds.
 - **Evaluation uncertainty:** Fifty episodes provide limited precision, particularly when method differences are small.
-- **Training variability:** Three seeds reveal substantial between-run variation, but do not isolate each source of randomness; overlapping ensemble-member RNG streams further limit claims of full independence.
+- **Training variability:** Three seeds reveal substantial between-run variation, but do not isolate each source of randomness.
+- **Overlapping ensemble seeds (Lift and Square):** POSTBC ensemble member *i* of training seed *s* uses random seed *s + i*. Consecutive training seeds therefore share 9 of 10 bootstrap resamples (Lift seeds 43–45; Square seeds 42–45, where seeds 42 and 45 share 7). Only the POSTBC ensembles are affected; BC, σ-BC, diffusion pretraining and DPPO use independent randomness per seed. The means are unbiased, but the spread across seeds understates the variability that comes from drawing a different ensemble. We document this rather than rerun (no further experiments after 30 November).
 - **Lift saturation:** High final success rates may hide differences in learning efficiency.
 - **Normalization:** All Lift ablation conditions use a common five-demo reference; for k less than 5, this reference is not fitted exclusively to that training subset.
 - **Non-monotonic behavior:** Performance does not consistently improve as demonstration count increases.
 - **Ensemble cost:** POSTBC requires additional ensemble training, unlike BC or σ-BC.
-- **Coverage metric:** The proposed nearest-sample distance is an empirical proxy, not proof of theoretical action coverage.
-- **Suboptimality analysis:** A precise suboptimality definition must be agreed before interpreting relationships between initialization quality and RL performance.
-- **GPU reproducibility:** GPU execution may introduce numerical differences; these should be measured and documented.
+- **Coverage and suboptimality analyses not done:** the held-out action-coverage metric (`scripts/action_coverage_postbc.py`) and the performance-versus-suboptimality plots were planned but not carried out; the coverage metric would in any case be an empirical proxy, not proof of theoretical action coverage.
+- **GPU reproducibility:** GPU execution may introduce numerical differences; these were not measured.
+- **Unarchived checks (Square):** three diagnostic checks were run in a RenkuLab session that no longer exists and only their numbers survive: the ensemble noise for seeds 43 and 44 (seed 45 is archived), the DPPO-checkpoint environment check (0% / 25.5%) and a gripper-sign check of the pretrained policies.
 - **Task comparability:** Square differs from Lift along several dimensions, not just difficulty.
 - **Reproduction fidelity:** The 4-layer ensemble, 20 instead of 100 denoising steps in the main Square runs, the absence of per-method hyperparameter sweeps, robosuite 1.5.1 with the v1.5 datasets and the CPU/GPU-adapted training are not exact reproductions of every setting in the original paper.
 - **Evaluation protocols:** Lift uses a separate evaluator with fixed evaluation seeds; Square uses DPPO's built-in evaluation, where initial states are not identical across methods.
@@ -785,10 +788,12 @@ This includes the original research question: does posterior-based action pertur
 The next major deliverables and their status are therefore:
 
 1. **Completed (30 November):** Two additional Lift training seeds (44 and 45), covering BC, POSTBC and σ-BC at k=1–5.
-2. **Partially completed:** Three-seed AUC, mean/SD and per-seed comparisons; further quantitative noise and uncertainty analysis remains.
-3. **Held-out action-coverage measurements** for pretrained policies.
-4. **Performance-versus-POSTBC-suboptimality plots**, with an explicitly defined suboptimality measure.
+2. **Completed:** Three-seed AUC, mean/SD and per-seed comparisons. **Not done:** further quantitative noise and uncertainty analysis.
+3. **Not done:** held-out action-coverage measurements for pretrained policies.
+4. **Not done:** performance-versus-POSTBC-suboptimality plots.
 5. **Completed:** GPU-based BC/POSTBC/σ-BC comparison on Square (four training seeds; see Square results).
-6. **Partially completed:** Three-seed σ-BC comparison and Square computational-cost analysis; matched Lift computational-cost analysis remains.
+6. **Completed:** three-seed σ-BC comparison on Lift and Square computational-cost analysis (M5). **Not done:** matched Lift computational-cost analysis.
+
+Items marked "not done" were dropped when the group decided on 30 November to run no further experiments.
 
 The final outcome should establish not only whether POSTBC performs better, but **whether any improvement is robust, how much it costs, and which measurable properties explain it**.
