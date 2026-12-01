@@ -1,3 +1,4 @@
+# STATUS: diagnostic (October 2026). Checks that Robomimic Lift loads and steps; not needed for the results.
 
 
 import numpy as np

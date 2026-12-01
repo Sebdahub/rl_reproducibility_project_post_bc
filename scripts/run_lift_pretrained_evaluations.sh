@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# STATUS: diagnostic. Evaluates the seed-43 pretrained Lift policies separately (showed that they match CP0).
 # Execute from repository root; resumable, and never overwrites existing output.
 set -euo pipefail
 BASE='experiments/lift_demo_ablation_seed43'

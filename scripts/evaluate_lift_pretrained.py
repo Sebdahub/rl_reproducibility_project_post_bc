@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# STATUS: diagnostic. Separate pretrained-policy evaluator, called by run_lift_pretrained_evaluations.sh.
 
 # NOTE: Compatibility fix required in upstream DPPO
 # --------------------------------------------------
