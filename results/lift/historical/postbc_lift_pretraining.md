@@ -133,10 +133,10 @@ sample-efficient during subsequent reinforcement learning.
 ### Evaluation files
 
 Standard BC:
-`results/pretraining/lift/bc/evaluation_200episodes.csv`
+`results/lift/historical/pretraining/lift/bc/evaluation_200episodes.csv`
 
 Full PostBC:
-`results/pretraining/lift/postbc_full_100x3000/evaluation_200episodes.csv`
+`results/lift/historical/pretraining/lift/postbc_full_100x3000/evaluation_200episodes.csv`
 
 Each experiment also has an `evaluation_metadata.json` file.
 
