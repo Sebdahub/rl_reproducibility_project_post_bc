@@ -43,6 +43,8 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--run-dir", type=Path, required=True,
                         help="Square run directory with data/train.npz and pretraining/ensemble/")
+    parser.add_argument("--ensemble-dir", type=Path, default=None,
+                        help="ensemble folder with member_XXX.pt (default: RUN_DIR/pretraining/ensemble)")
     parser.add_argument("--members", type=int, default=10)
     parser.add_argument("--alpha", type=float, default=1.0)
     parser.add_argument("--sigma", type=float, default=0.05, help="sigma-BC noise std for comparison")
@@ -60,6 +62,8 @@ def main() -> None:
     run = args.run_dir if args.run_dir.is_absolute() else ROOT / args.run_dir
     npz_path = run / "data/train.npz"
     ens_dir = run / "pretraining/ensemble"
+    if args.ensemble_dir is not None:
+        ens_dir = args.ensemble_dir if args.ensemble_dir.is_absolute() else ROOT / args.ensemble_dir
 
     # Same dataset object and order as POSTBC pretraining (horizon 4, one observation step).
     dataset = StitchedSequenceDataset(dataset_path=str(npz_path), horizon_steps=args.horizon_steps,
@@ -107,7 +111,7 @@ def main() -> None:
     err_out = err[~sample_in_bag]
 
     summary = {
-        "run_dir": str(args.run_dir), "members": args.members, "alpha": args.alpha, "sigma_bc": args.sigma,
+        "run_dir": str(args.run_dir), "ensemble_dir": str(ens_dir), "members": args.members, "alpha": args.alpha, "sigma_bc": args.sigma,
         "samples": int(n_samples), "trajectories": int(n_traj),
         "trajectories_in_bag_per_member": in_bag.sum(axis=1).tolist(),
         "postbc_noise_rms": percentiles(noise_rms),
@@ -125,6 +129,7 @@ def main() -> None:
 
     # ---- report
     nr = summary["postbc_noise_rms"]
+    print(f"Ensemble: {ens_dir}")
     print(f"Run: {args.run_dir}  |  {n_samples} training samples from {n_traj} demos  |  {args.members} members")
     print(f"Distinct demos seen per member: {summary['trajectories_in_bag_per_member']}\n")
     print("1. POSTBC noise size (RMS std over the 28 chunk dims, normalized actions, x alpha)")

@@ -1,3 +1,4 @@
+# STATUS: diagnostic (October 2026). Checks that a converted DPPO dataset loads; not needed for the results.
 import sys
 from pathlib import Path
 

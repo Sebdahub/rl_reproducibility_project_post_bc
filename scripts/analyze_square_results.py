@@ -45,8 +45,18 @@ SEED_DIRS = {
     44: "seed44_15M",
     45: "seed45_15M",
 }
-# Follow-up runs (not part of the 4-seed comparison); only their cost is reported here.
-FOLLOWUP_DIRS = ("seed45_td100_10M",)
+# Follow-up runs on seed 45 (not part of the 4-seed comparison): 100 denoising steps as in the paper's table, and
+# POSTBC with a smaller alpha. Compared with seed 45's main run on the common window 0-10.8M (iterations 0-150).
+FOLLOWUP_DIRS = ("seed45_td100_10M", "seed45_td100_a0.25_10M")
+FOLLOWUP_CURVES = {  # label: (run directory, method)
+    "BC, 20 steps": ("seed45_15M", "bc"),
+    "POSTBC α = 1, 20 steps": ("seed45_15M", "postbc"),
+    "BC, 100 steps": ("seed45_td100_10M", "bc"),
+    "POSTBC α = 1, 100 steps": ("seed45_td100_10M", "postbc"),
+    "POSTBC α = 0.25, 100 steps": ("seed45_td100_a0.25_10M", "postbc"),
+}
+FOLLOWUP_WINDOW_ITR = 150  # 10.8M training steps
+FOLLOWUP_5M_ITR = 70  # 5.04M
 STEPS_PER_ITR = 72_000  # 80k environment steps per iteration, 0.72M per 10 iterations (DPPO logs)
 WINDOW_ITR = 210  # 15.12M training steps
 M2_ITRS = {"10M": (130, 140, 150), "15M": (190, 200, 210)}
@@ -379,6 +389,21 @@ def main() -> None:
         "POSTBC is truncated at 29.52M (iteration 410; see seed42_30M/postbc_TRUNCATED.txt), so the AUC "
         "uses the common window 0-29.52M. M3 uses each method's full curve.",
     ]
+    # --- seed-45 follow-ups (one seed, 0-10.8M)
+    fu_rows = []
+    for label, (d, m) in FOLLOWUP_CURVES.items():
+        c = truncate(load_curve(root / d / f"{m}_eval.csv"), FOLLOWUP_WINDOW_ITR)
+        fu_rows.append([label, f"{c[2][0]:.1f}", f"{mean_at(c, (FOLLOWUP_5M_ITR,)):.1f}",
+                        f"{mean_at(c, M2_ITRS['10M']):.1f}", f"{auc_normalized(c):.1f}"])
+    out += ["", "## Seed-45 follow-ups (one seed, 0-10.8M)", ""]
+    out.append(
+        "Same 30 demonstrations, seed and POSTBC ensemble in every row; rows differ only in the number of denoising "
+        "steps (DPPO fine-tunes the last 10 in all runs) and POSTBC's alpha. Paper (Fig. 4, read off): BC ~30% and "
+        "PostBC ~68% at 10M."
+    )
+    out.append("")
+    out.append(md_table(["Run", "Pretrained", "@5.04M", "@10M (itr 130-150)", "AUC 0-10.8M"], fu_rows))
+
     # --- M5: cost (wall-clock, one GPU slice, phases run one after another)
     cost_runs = {d: run_cost(root / d / "pipeline_log.txt") for d in [*SEED_DIRS.values(), *FOLLOWUP_DIRS]}
     cost_rows = []

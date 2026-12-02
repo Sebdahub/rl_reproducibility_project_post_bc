@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# STATUS: historical (October 2026). Earlier 5-demo, 100-member seed-43 comparison; not used for the final results
+# (results/lift/historical/). The final Lift runs use run_lift_multiseed_gpu.sh.
 # Controlled BC vs deterministic POSTBC, seed 43. Never deletes/overwrites existing outputs.
 set -euo pipefail
 ROOT="$(pwd -P)"

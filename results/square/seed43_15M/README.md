@@ -24,4 +24,4 @@ Hardware: NVIDIA A100 80GB, MIG slice 2g.20gb (20 GB), 24 CPUs, 64 GiB RAM; PyTo
   → functionally identical for Square.
 - Timings: ensemble (10 members, 5 in parallel) ~53 min, diffusion pretraining ~1 h for all three methods,
   DPPO ~9.1 h (BC), ~11.2 h (POSTBC), ~11.6 h (σ-BC).
-- Checkpoints and full DPPO logs remain in the RenkuLab session (`outputs/square_30demos_seed43_15M/`).
+- Checkpoints and full DPPO logs were kept only in the RenkuLab session (`outputs/square_30demos_seed43_15M/`), which no longer exists.

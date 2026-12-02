@@ -58,6 +58,18 @@ H4: steps to 75% BC / POSTBC = 1.125 (paper ≈ 2).
 
 POSTBC is truncated at 29.52M (iteration 410; see seed42_30M/postbc_TRUNCATED.txt), so the AUC uses the common window 0-29.52M. M3 uses each method's full curve.
 
+## Seed-45 follow-ups (one seed, 0-10.8M)
+
+Same 30 demonstrations, seed and POSTBC ensemble in every row; rows differ only in the number of denoising steps (DPPO fine-tunes the last 10 in all runs) and POSTBC's alpha. Paper (Fig. 4, read off): BC ~30% and PostBC ~68% at 10M.
+
+| Run | Pretrained | @5.04M | @10M (itr 130-150) | AUC 0-10.8M |
+|---|---|---|---|---|
+| BC, 20 steps | 4.5 | 28.5 | 64.3 | 30.9 |
+| POSTBC α = 1, 20 steps | 1.5 | 28.0 | 51.7 | 28.9 |
+| BC, 100 steps | 2.0 | 16.0 | 30.5 | 16.4 |
+| POSTBC α = 1, 100 steps | 1.5 | 5.0 | 15.0 | 6.6 |
+| POSTBC α = 0.25, 100 steps | 6.5 | 17.5 | 39.2 | 19.9 |
+
 ## M5: cost (wall-clock on one A100 MIG 2g.20gb slice, 24 CPUs)
 
 | Seed | Ensemble (10 members) | Pretraining min BC / POSTBC / σ-BC | DPPO h BC / POSTBC / σ-BC | DPPO s/iteration | Iterations |
@@ -81,3 +93,4 @@ Follow-up runs (100 denoising steps; ensemble reused, so no ensemble time):
 |---|---|---|---|---|---|
 | seed45_td100_10M | BC | 17 | 8.2 | 195 | 151 |
 | seed45_td100_10M | POSTBC | 26 | 8.5 | 202 | 151 |
+| seed45_td100_a0.25_10M | POSTBC | 26 | 8.5 | 202 | 151 |

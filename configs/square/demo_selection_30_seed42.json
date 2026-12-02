@@ -38,7 +38,7 @@
   "total_transitions": 8534,
   "normalization": "min/max computed from these 30 demos (no --reference-stats)",
   "commands": [
-    "python scripts/select_lift_demos.py --input data/square/mh/low_dim_v15.hdf5 --output data/square/mh/square_30_demos_seed42.hdf5 --num-demos 30 --seed 42",
-    "python scripts/convert_lift_to_dppo.py --source data/square/mh/square_30_demos_seed42.hdf5 --output data/dppo/robomimic/square_30demos_seed42/train.npz --stats data/dppo/robomimic/square_30demos_seed42/normalization.npz --num-demos 30 --obs-dim 23 --action-dim 7"
+    "python scripts/select_robomimic_demos.py --input data/square/mh/low_dim_v15.hdf5 --output data/square/mh/square_30_demos_seed42.hdf5 --num-demos 30 --seed 42",
+    "python scripts/convert_robomimic_to_dppo.py --source data/square/mh/square_30_demos_seed42.hdf5 --output data/dppo/robomimic/square_30demos_seed42/train.npz --stats data/dppo/robomimic/square_30demos_seed42/normalization.npz --num-demos 30 --obs-dim 23 --action-dim 7"
   ]
 }

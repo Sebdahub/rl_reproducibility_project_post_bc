@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# STATUS: historical. Seed-43 W&B upload, superseded by publish_lift_three_seed.py.
 """Publish completed Lift seed-43 evaluation results to W&B."""
 
 from pathlib import Path

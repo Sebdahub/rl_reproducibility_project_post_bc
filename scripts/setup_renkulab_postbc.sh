@@ -78,7 +78,7 @@ MANIFEST=data/lift/mh/lift_5_demos.json
 
 if [[ ! -f "$POOL" ]]; then
     [[ ! -e "$MANIFEST" ]] || fail "Selection manifest exists without dataset"
-    python scripts/select_lift_demos.py \
+    python scripts/select_robomimic_demos.py \
         --input data/lift/mh/low_dim_v15.hdf5 \
         --output "$POOL" \
         --num-demos 5 \
@@ -113,7 +113,7 @@ if [[ ! -f "$REF/train.npz" || ! -f "$REF/normalization.npz" ]]; then
     [[ ! -e "$REF/train.npz" && ! -e "$REF/normalization.npz" ]] \
         || fail "Partial reference dataset found; refusing to overwrite"
 
-    python scripts/convert_lift_to_dppo.py \
+    python scripts/convert_robomimic_to_dppo.py \
         --source "$POOL" \
         --output "$REF/train.npz" \
         --stats "$REF/normalization.npz" \

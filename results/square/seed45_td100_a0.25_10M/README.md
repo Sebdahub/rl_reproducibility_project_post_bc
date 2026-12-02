@@ -27,7 +27,7 @@ Hardware: NVIDIA A100 80GB, MIG slice 2g.20gb (20 GB), 24 CPUs, 64 GiB RAM; PyTo
   DPPO configuration is identical apart from the run directory (alpha only affects pretraining).
 - 16 evaluation rounds up to 10.8M steps, no interruptions. Timings: POSTBC pretraining ~26 min, DPPO ~8.5 h.
 - Single seed: indicates a direction, not a significant difference.
-- Checkpoints and full DPPO logs remain in the RenkuLab session (`outputs/square_30demos_seed45_td100_a0.25_10M/`).
+- Checkpoints and full DPPO logs were kept only in the RenkuLab session (`outputs/square_30demos_seed45_td100_a0.25_10M/`), which no longer exists.
 
 ## Summary (seed 45, success in %)
 

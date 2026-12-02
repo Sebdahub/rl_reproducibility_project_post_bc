@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+
+export WANDB_MODE="${WANDB_MODE:-disabled}"
 # Seed-43 Lift ablation: k=1..5 demos, matched BC vs 10-member deterministic POSTBC.
 # Run from repository root. Never overwrite old seed-42/43 experiment outputs.
 set -Eeuo pipefail
@@ -21,7 +23,7 @@ RAW_SOURCE="$ROOT/data/lift/mh/low_dim_v15.hdf5"
 REF_STATS="$ROOT/data/dppo/robomimic/lift/normalization.npz"
 fail(){ echo "ERROR: $*" >&2; exit 1; }
 log(){ echo "[$(date '+%F %T')] $*"; }
-for f in scripts/{select_lift_demos,convert_lift_to_dppo,train_dppo_bc_matched,train_postbc_ensemble_deterministic,train_dppo_postbc_deterministic_matched,evaluate_dppo_finetuned_safe}.py \
+for f in scripts/{select_robomimic_demos,convert_robomimic_to_dppo,train_dppo_bc_matched,train_postbc_ensemble_deterministic,train_dppo_postbc_deterministic_matched,evaluate_dppo_finetuned_safe}.py \
   external/dppo/script/run.py external/dppo/cfg/robomimic/finetune/lift/ft_ppo_diffusion_mlp.yaml \
   configs/lift/env_meta_v15.json "$RAW_SOURCE" "$REF_STATS"; do
   [[ -f "$f" ]] || fail "Required file missing: $f"
@@ -61,7 +63,7 @@ log 'Ablation pipeline started'
 mkdir -p "$BASE/data"
 POOL="$BASE/data/selected_five.hdf5"
 if [[ ! -e "$POOL" ]]; then
-  python scripts/select_lift_demos.py --input "$RAW_SOURCE" --output "$POOL" --num-demos 5 --seed "$DEMO_SEED"
+  python scripts/select_robomimic_demos.py --input "$RAW_SOURCE" --output "$POOL" --num-demos 5 --seed "$DEMO_SEED"
 fi
 python - "$POOL" <<'PY'
 import h5py,sys
@@ -113,7 +115,7 @@ with h5py.File(src,'r') as f, h5py.File(dst,'x') as g:
     data.attrs['total']=sum(len(data[f'demo_{i}/actions']) for i in range(k))
 print(f'Nested subset created: k={k}')
 PY
-    python scripts/convert_lift_to_dppo.py --source "$H5" --output "$NPZ" --stats "$STATS" --reference-stats "$REF_STATS" --num-demos "$K"
+    python scripts/convert_robomimic_to_dppo.py --source "$H5" --output "$NPZ" --stats "$STATS" --reference-stats "$REF_STATS" --num-demos "$K"
     python - "$NPZ" "$K" <<'PY'
 import sys,numpy as np
 with np.load(sys.argv[1]) as a:

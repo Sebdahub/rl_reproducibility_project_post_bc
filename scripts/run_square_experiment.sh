@@ -84,7 +84,7 @@ DPPO_CFG_DIR="$ROOT/external/dppo/cfg/robomimic/finetune/square"
 fail() { echo "ERROR: $*" >&2; exit 1; }
 log() { echo "[$(date '+%F %T')] $*"; }
 
-for f in scripts/{select_lift_demos,convert_lift_to_dppo,train_dppo_bc_matched,train_postbc_ensemble_deterministic,train_dppo_postbc_deterministic_matched,train_dppo_sigma_bc_matched,summarize_dppo_eval}.py \
+for f in scripts/{select_robomimic_demos,convert_robomimic_to_dppo,train_dppo_bc_matched,train_postbc_ensemble_deterministic,train_dppo_postbc_deterministic_matched,train_dppo_sigma_bc_matched,summarize_dppo_eval}.py \
   external/dppo/script/run.py "$DPPO_CFG_DIR/ft_ppo_diffusion_mlp.yaml" "$RAW" "$SELECTION" "$ENV_META"; do
   [[ -f "$f" ]] || fail "Required file missing: $f (run scripts/setup_renku.sh first?)"
 done
@@ -144,8 +144,8 @@ if [[ ! -f "$DATA/.complete" ]]; then
   [[ ! -e "$DATA" ]] || fail "Partial data directory $DATA; move it away and rerun."
   mkdir -p "$DATA"
   log "Selecting $NUM_DEMOS demos (seed $DEMO_SEED) and converting them"
-  python scripts/select_lift_demos.py --input "$RAW" --output "$DATA/selected.hdf5" --num-demos "$NUM_DEMOS" --seed "$DEMO_SEED"
-  python scripts/convert_lift_to_dppo.py --source "$DATA/selected.hdf5" --output "$NPZ" --stats "$STATS" \
+  python scripts/select_robomimic_demos.py --input "$RAW" --output "$DATA/selected.hdf5" --num-demos "$NUM_DEMOS" --seed "$DEMO_SEED"
+  python scripts/convert_robomimic_to_dppo.py --source "$DATA/selected.hdf5" --output "$NPZ" --stats "$STATS" \
     --num-demos "$NUM_DEMOS" --obs-dim 23 --action-dim 7
   python - "$DATA/selected.json" "$SELECTION" "$NPZ" <<'PY'
 import json, sys

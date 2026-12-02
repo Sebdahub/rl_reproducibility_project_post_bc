@@ -23,4 +23,4 @@ Hardware: NVIDIA A100 80GB, MIG slice 2g.20gb (20 GB), 24 CPUs, 64 GiB RAM; PyTo
 - The launcher was restarted on 19 Nov 09:25 UTC with the same code; it skipped the finished steps and ran σ-BC.
 - Timings: ensemble (10 members, 2 in parallel) ~1.5 h, diffusion pretraining ~1 h for all three methods,
   DPPO ~18.7 h per method.
-- Checkpoints and full DPPO logs remain in the RenkuLab session (`outputs/square_30demos_seed42_30M/`).
+- Checkpoints and full DPPO logs were kept only in the RenkuLab session (`outputs/square_30demos_seed42_30M/`), which no longer exists.

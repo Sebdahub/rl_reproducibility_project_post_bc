@@ -28,7 +28,7 @@ from typing import Any
 import numpy as np
 import torch
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]  # repository root (this file lives in scripts/)
 DPPO_ROOT = ROOT / "external" / "dppo"
 if not DPPO_ROOT.is_dir():
     raise FileNotFoundError(

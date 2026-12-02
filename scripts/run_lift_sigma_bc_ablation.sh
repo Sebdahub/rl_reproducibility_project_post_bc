@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+
+export WANDB_MODE="${WANDB_MODE:-disabled}"
 # Sigma-BC Lift ablation, read-only reuse of seed43 k=1..5 data.
 # Usage: bash scripts/run_lift_sigma_bc_ablation.sh --preflight
 #        bash scripts/run_lift_sigma_bc_ablation.sh --smoke --k 2
