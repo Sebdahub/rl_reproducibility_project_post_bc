@@ -304,8 +304,9 @@ where we deliberately deviate from the paper.
 - **Gripper:** pretrained POSTBC gives about 1.5 points more wrong-sign gripper commands than BC and σ-BC on the
   training states (≈8% vs ≈6.5%); at most a minor factor (check not archived).
 - **One real flaw: overlapping ensemble seeds.** Ensemble member *i* of training seed *s* uses random seed *s + i*, so
-  the POSTBC ensembles of consecutive training seeds share most of their bootstrap resamples. This affects the error
-  bars, not the means (see [Limitations](#limitations)), and does not explain the gap.
+  the POSTBC ensembles of consecutive training seeds share most of their bootstrap resamples. This reduces the
+  independence of ensemble construction across training runs
+  and may affect between-seed uncertainty estimates (see [Limitations](#limitations)).
 - **DPPO patch:** our one-line patch to DPPO (`patches/dppo_diffusion_forward.patch`) only affects direct evaluation
   of pretrained policies, which the Square pipeline never runs; it changes no Square number.
 
@@ -360,8 +361,10 @@ in our setting and not confirmed there; it is not shown to be false in the paper
 - **Overlapping ensemble seeds (Lift and Square):** POSTBC ensemble member *i* of training seed *s* uses random seed
   *s + i*. Consecutive training seeds therefore share 9 of 10 bootstrap resamples (Lift seeds 43–45; Square seeds
   42–45, where seeds 42 and 45 share 7). Only the POSTBC ensembles are affected; BC, σ-BC, diffusion pretraining and
-  DPPO use independent randomness per seed. The means are unbiased, but the spread across seeds understates the
-  variability that comes from drawing a different ensemble. We document this rather than rerun.
+  DPPO use independent randomness per seed. The ensemble construction is therefore not fully independently seeded
+  across runs. This may affect the estimated between-seed variability, but
+  the magnitude and direction of this effect have not been quantified.
+  We document this limitation rather than rerun the experiments.
 - **Fixed demonstrations:** all training seeds use the same demonstrations, so the variation across seeds is training
   randomness, not demonstration choice.
 - **Evaluation:** Lift uses 50 episodes per checkpoint with fixed evaluation seeds (same initial states for all
@@ -456,27 +459,53 @@ default of 50 environments × 400 steps was chosen after a throughput benchmark 
 
 ### Lift
 
-<!-- TODO (Martin): confirm these commands and the preparation of seeds 44/45 before the PR. -->
+
+Before running seeds 44 and 45, prepare their datasets:
 
 ```bash
-export WANDB_MODE=disabled                                         # see below
-bash scripts/run_lift_demo_ablation.sh                             # seed 43, BC and POSTBC, k = 1–5 (CPU)
-DEVICE=cuda:0 bash scripts/run_lift_sigma_bc_ablation.sh --full    # seed 43, σ-BC, k = 1–5
-bash scripts/run_lift_multiseed_gpu.sh                             # seeds 44 and 45, all three methods (GPU, .venv39)
+SEED=44 DEVICE=cuda:0 bash scripts/run_lift_demo_ablation.sh --prepare-only
+SEED=45 DEVICE=cuda:0 bash scripts/run_lift_demo_ablation.sh --prepare-only
 ```
 
-`run_lift_demo_ablation.sh` and `run_lift_sigma_bc_ablation.sh --full` log DPPO training to the group's private W&B
-project by default, which needs a login with access to it; `WANDB_MODE=disabled` turns off only this logging
-(`run_lift_multiseed_gpu.sh` already sets it). The Square launcher logs to W&B only if `WANDB_ENTITY` and
-`WANDB_PROJECT` are set.
+These commands prepare seed-specific experiment folders without starting
+training. All seeds use the same five selected demonstrations, nested
+k=1–5 subsets and shared normalization statistics.
 
-`run_lift_demo_ablation.sh` reads `SEED` (default 43) and `DEVICE` (default `cpu`) and writes to
-`experiments/lift_demo_ablation_seed<SEED>/` (CPU) or `experiments/lift_demo_ablation_gpu_seed<SEED>/` (GPU);
-`--preflight-only` and `--prepare-only` check or prepare without training. `run_lift_sigma_bc_ablation.sh` supports
-`--preflight`, `--smoke --k N` and `--full [--k N]`. `run_lift_multiseed_gpu.sh` expects the seed-44/45 run directories
-with prepared data. Checkpoints are evaluated with `scripts/evaluate_dppo_finetuned_safe.py` (50 episodes, evaluation
-seeds 42–91). The launchers never overwrite existing runs; do not delete `.complete` markers or incomplete runs to force
-a rerun.
+To reproduce the complete experiments from scratch:
+
+```bash
+# Seed 43: BC and POSTBC (CPU)
+bash scripts/run_lift_demo_ablation.sh
+
+# Seed 43: sigma-BC (GPU)
+DEVICE=cuda:0 bash scripts/run_lift_sigma_bc_ablation.sh --full
+
+# Seeds 44 and 45: BC, POSTBC and sigma-BC (GPU)
+bash scripts/run_lift_multiseed_gpu.sh
+```
+
+The BC/POSTBC launcher also supports `--preflight-only` and
+`--prepare-only`. The sigma-BC launcher supports `--preflight`,
+`--smoke --k N` and `--full [--k N]`.
+
+The multiseed launcher requires completed seed-44/45 dataset
+preparation before training. The sigma-BC launcher intentionally
+reuses the seed-43 demonstration data and normalization for all
+training seeds. This is consistent with the fixed demonstration
+selection across our experiments.
+
+Training seeds change initialization and training randomness, not
+demonstration selection.
+
+The two Lift launchers now default to `WANDB_MODE=disabled`.
+Online logging can be explicitly enabled with `WANDB_MODE=online`
+and appropriate W&B credentials and project access. The multiseed
+launcher disables W&B logging.
+
+These commands launch expensive experiments. Existing experiment
+directories and completion markers should be checked before
+rerunning anything. To reproduce the published figures and tables,
+use the analysis scripts below; no retraining or W&B access is needed.
 
 On the σ-BC k = 1 DPPO configuration, a CPU iteration took on average 123.5 s (85 iterations) and an initial GPU sample
 about 68 s; an indication, not a controlled benchmark.

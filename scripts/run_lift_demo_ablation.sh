@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+
+export WANDB_MODE="${WANDB_MODE:-disabled}"
 # Seed-43 Lift ablation: k=1..5 demos, matched BC vs 10-member deterministic POSTBC.
 # Run from repository root. Never overwrite old seed-42/43 experiment outputs.
 set -Eeuo pipefail
