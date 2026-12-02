@@ -459,53 +459,51 @@ default of 50 environments × 400 steps was chosen after a throughput benchmark 
 
 ### Lift
 
-
-Before running seeds 44 and 45, prepare their datasets:
+**1. Shared normalization reference (once).** All Lift runs use the min-max statistics of the five demonstrations
+selected with seed 42. The launchers expect this file and stop if it is missing. On RenkuLab,
+`scripts/setup_renkulab_postbc.sh` creates it; elsewhere:
 
 ```bash
-SEED=44 DEVICE=cuda:0 bash scripts/run_lift_demo_ablation.sh --prepare-only
-SEED=45 DEVICE=cuda:0 bash scripts/run_lift_demo_ablation.sh --prepare-only
+python scripts/select_robomimic_demos.py --input data/lift/mh/low_dim_v15.hdf5 \
+  --output data/lift/mh/lift_5_demos.hdf5 --num-demos 5 --seed 42
+python scripts/convert_robomimic_to_dppo.py --source data/lift/mh/lift_5_demos.hdf5 \
+  --output data/dppo/robomimic/lift/train.npz --stats data/dppo/robomimic/lift/normalization.npz --num-demos 5
 ```
 
-These commands prepare seed-specific experiment folders without starting
-training. All seeds use the same five selected demonstrations, nested
-k=1–5 subsets and shared normalization statistics.
-
-To reproduce the complete experiments from scratch:
+**2. Experiments.** Seed 43 must run (or be prepared with `--prepare-only`) first: the σ-BC launcher reuses the
+seed-43 datasets for every training seed. Seeds 44 and 45 need their datasets prepared before the multi-seed launcher
+starts.
 
 ```bash
 # Seed 43: BC and POSTBC (CPU)
 bash scripts/run_lift_demo_ablation.sh
 
-# Seed 43: sigma-BC (GPU)
+# Seed 43: σ-BC (GPU)
 DEVICE=cuda:0 bash scripts/run_lift_sigma_bc_ablation.sh --full
 
-# Seeds 44 and 45: BC, POSTBC and sigma-BC (GPU)
+# Seeds 44 and 45: prepare the datasets, then run BC, POSTBC and σ-BC (GPU)
+SEED=44 DEVICE=cuda:0 bash scripts/run_lift_demo_ablation.sh --prepare-only
+SEED=45 DEVICE=cuda:0 bash scripts/run_lift_demo_ablation.sh --prepare-only
 bash scripts/run_lift_multiseed_gpu.sh
 ```
 
-The BC/POSTBC launcher also supports `--preflight-only` and
-`--prepare-only`. The sigma-BC launcher supports `--preflight`,
-`--smoke --k N` and `--full [--k N]`.
+All training seeds use the same five demonstrations, the same nested k = 1–5 subsets and the same normalization;
+the training seed changes only initialization and training randomness.
 
-The multiseed launcher requires completed seed-44/45 dataset
-preparation before training. The sigma-BC launcher intentionally
-reuses the seed-43 demonstration data and normalization for all
-training seeds. This is consistent with the fixed demonstration
-selection across our experiments.
-
-Training seeds change initialization and training randomness, not
-demonstration selection.
-
-The two Lift launchers now default to `WANDB_MODE=disabled`.
-Online logging can be explicitly enabled with `WANDB_MODE=online`
-and appropriate W&B credentials and project access. The multiseed
-launcher disables W&B logging.
-
-These commands launch expensive experiments. Existing experiment
-directories and completion markers should be checked before
-rerunning anything. To reproduce the published figures and tables,
-use the analysis scripts below; no retraining or W&B access is needed.
+- **Outputs:** `experiments/lift_demo_ablation_seed<SEED>/` (BC/POSTBC on CPU) or
+  `experiments/lift_demo_ablation_gpu_seed<SEED>/` (on GPU), and `experiments/lift_sigma_bc_gpu_seed<SEED>_sigma0p1/`
+  (σ-BC on GPU; `…_seed<SEED>_sigma0p1/` on CPU).
+- **Evaluation:** each checkpoint (0, 25, 50, 75, 99) is evaluated by `scripts/evaluate_dppo_finetuned_safe.py` with 50
+  episodes and evaluation seeds 42–91.
+- **Options:** the BC/POSTBC launcher reads `SEED` (default 43) and `DEVICE` (default `cpu`) and supports
+  `--preflight-only` and `--prepare-only`; the σ-BC launcher supports `--preflight`, `--smoke --k N` and
+  `--full [--k N]`.
+- **W&B:** off by default in all Lift launchers. To log, set `WANDB_MODE=online` and `WANDB_ENTITY` /
+  `WANDB_PROJECT` for a W&B project you can write to (without the last two, the launchers default to the group's
+  private project).
+- **Safety:** these are long runs. The launchers never overwrite existing runs; check existing experiment directories
+  and do not delete `.complete` markers or incomplete runs to force a rerun. The published figures and tables can be
+  regenerated without any training (below).
 
 On the σ-BC k = 1 DPPO configuration, a CPU iteration took on average 123.5 s (85 iterations) and an initial GPU sample
 about 68 s; an indication, not a controlled benchmark.
