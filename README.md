@@ -584,7 +584,6 @@ results are unaffected.
 | `requirements-renku.txt`, `requirements-renku-cuda.txt` | Pinned packages (CPU) and the CUDA 12.8 add-on. |
 | `environment.yml` | Conda environment from which RenkuLab builds the session image; not needed elsewhere. |
 | `external/dppo/`, `data/`, `outputs/`, `experiments/` | Not in Git: DPPO checkout, datasets, Square and Lift run directories. |
-| `temp_context/` | Temporary handover notes; removed before the final version. |
 
 ---
 
