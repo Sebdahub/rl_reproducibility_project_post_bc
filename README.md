@@ -514,6 +514,7 @@ about 68 s; an indication, not a controlled benchmark.
 python scripts/analyze_square_results.py                                                     # Square tables and CSVs
 uv run --no-project --with matplotlib --with numpy python scripts/plot_square_results.py     # Square figures
 uv run --no-project --with matplotlib --with numpy python scripts/plot_lift_three_seed.py    # Lift figures and tables
+uv run --no-project --with matplotlib --with numpy python scripts/plot_poster_figures.py    # poster figures (see results/poster/README.md for fonts)
 ```
 
 On 1 December 2026 all three commands reproduced the tracked outputs (Square byte-identical; Lift CSVs byte-identical,
@@ -550,6 +551,7 @@ python scripts/test_dppo_dataset.py           # needs prepared Lift data
 | `scripts/summarize_dppo_eval.py` | DPPO's built-in evaluation rounds (`result.pkl`) → CSV learning curve. |
 | `scripts/analyze_square_results.py` | Square metrics M1–M5, paired differences, decision rule → `results/square/` (numpy only). |
 | `scripts/plot_square_results.py` | The four Square figures (needs matplotlib). |
+| `scripts/plot_poster_figures.py` | The four data figures of the A0 poster, at printed size → `results/poster/` (needs matplotlib). |
 | `scripts/measure_ensemble_spread.py` | Size and structure of the POSTBC ensemble noise (read-only). |
 | `scripts/run_lift_demo_ablation.sh` | Lift k = 1–5 BC/POSTBC pipeline (one training seed per call). |
 | `scripts/run_lift_sigma_bc_ablation.sh` | Lift σ-BC k = 1–5 launcher (preflight, smoke, full). |
@@ -580,6 +582,7 @@ results are unaffected.
 | `results/lift/three_seed/` | Final Lift results (CSVs and figures). |
 | `results/lift/historical/` | October Lift results, kept for provenance (see its README). |
 | `results/square/` | Square results: one folder per run, summary, CSVs and figures (index: `results/square/README.md`). |
+| `results/poster/` | Poster figures (SVG + PNG; see its README). |
 | `patches/dppo_diffusion_forward.patch` | DPPO compatibility patch (applied by the setup script). |
 | `requirements-renku.txt`, `requirements-renku-cuda.txt` | Pinned packages (CPU) and the CUDA 12.8 add-on. |
 | `environment.yml` | Conda environment from which RenkuLab builds the session image; not needed elsewhere. |
